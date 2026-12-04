@@ -26,6 +26,43 @@ import MinesweeperView from '../games/MinesweeperView.jsx';
 import SudokuView from '../games/SudokuView.jsx';
 import SpeedSudokuView from '../games/SpeedSudokuView.jsx';
 import Game2048View from '../games/Game2048View.jsx';
+import NimArenaView from '../games/NimArenaView.jsx';
+import TowerOfHanoiView from '../games/TowerOfHanoiView.jsx';
+import MazeRunnerView from '../games/MazeRunnerView.jsx';
+import HexBridgeView from '../games/HexBridgeView.jsx';
+import WordLadderView from '../games/WordLadderView.jsx';
+import OthelloView from '../games/OthelloView.jsx';
+import BstRushView from '../games/BstRushView.jsx';
+import DotsAndBoxesView from '../games/DotsAndBoxesView.jsx';
+import RpsBlitzView from '../games/RpsBlitzView.jsx';
+import BattleshipView from '../games/BattleshipView.jsx';
+import CheckersView from '../games/CheckersView.jsx';
+import MancalaView from '../games/MancalaView.jsx';
+import GomokuView from '../games/GomokuView.jsx';
+import UltimateTttView from '../games/UltimateTttView.jsx';
+import ChompView from '../games/ChompView.jsx';
+import SosDuelView from '../games/SosDuelView.jsx';
+import QuoridorView from '../games/QuoridorView.jsx';
+import SnakesLaddersView from '../games/SnakesLaddersView.jsx';
+import LudoMiniView from '../games/LudoMiniView.jsx';
+import MathBlitzView from '../games/MathBlitzView.jsx';
+import PongDuelView from '../games/PongDuelView.jsx';
+import TankArtilleryView from '../games/TankArtilleryView.jsx';
+import WordleView from '../games/WordleView.jsx';
+import HangmanView from '../games/HangmanView.jsx';
+import TypingBlitzView from '../games/TypingBlitzView.jsx';
+import NonogramView from '../games/NonogramView.jsx';
+import ColorFloodView from '../games/ColorFloodView.jsx';
+import LightsOutView from '../games/LightsOutView.jsx';
+import FifteenPuzzleView from '../games/FifteenPuzzleView.jsx';
+import Game24View from '../games/Game24View.jsx';
+import NumberGuessView from '../games/NumberGuessView.jsx';
+import SimonSaysView from '../games/SimonSaysView.jsx';
+import ReactionTimeView from '../games/ReactionTimeView.jsx';
+import WhackAMoleView from '../games/WhackAMoleView.jsx';
+import FlappyNeonView from '../games/FlappyNeonView.jsx';
+import BrickBreakerView from '../games/BrickBreakerView.jsx';
+import SpaceInvadersView from '../games/SpaceInvadersView.jsx';
 
 export default function Match() {
   const location = useLocation();
@@ -237,15 +274,16 @@ export default function Match() {
     const isTitleMatch = !isBotOpponent && !isSolo && Boolean(config.titleMode);
     const opponentPlayer = config.players ? config.players[1 - myPlayerIndex] : null;
 
-    // In Solo mode: play victory sound & record personal best
+    // In Solo mode: play sound & record personal best only if won
     if (isSolo) {
-      playSound('win_nikal');
+      const soloWon = engineState?.phase === 'won';
+      playSound(soloWon ? 'win_nikal' : 'loss_khatam');
       recordGameResult({
         gameId: currentGameId,
         gameName: getGame(currentGameId)?.name,
         score: engineState?.score || 0,
-        timeMs: stopwatchRef.current,
-        won: true,
+        timeMs: stopwatchRef.current.elapsed ? stopwatchRef.current.elapsed() : 0,
+        won: soloWon,
       });
       saveMatchRecord({
         gameName: getGame(currentGameId)?.name || 'Solo Puzzle',
@@ -253,9 +291,9 @@ export default function Match() {
         opponentName: 'Solo Practice',
         opponentType: 'solo',
         isTitleMatch: false,
-        won: true,
-        score: currentGameId === '2048' ? `${engineState?.score || 0} pts` : 'Completed',
-        durationSec: Math.round(stopwatchRef.current / 1000),
+        won: soloWon,
+        score: engineState?.score ? `${engineState.score} pts` : soloWon ? 'Completed' : 'Failed',
+        durationSec: Math.round((stopwatchRef.current.elapsed ? stopwatchRef.current.elapsed() : 0) / 1000),
       });
       return;
     }
@@ -435,6 +473,80 @@ export default function Match() {
         return <SpeedSudokuView state={engineState} onAction={handleEngineAction} disabled={roundPhase !== 'playing'} />;
       case '2048':
         return <Game2048View state={engineState} onAction={handleEngineAction} disabled={roundPhase !== 'playing'} />;
+      case 'nim-arena':
+        return <NimArenaView state={engineState} onAction={handleEngineAction} disabled={isBoardDisabled} />;
+      case 'tower-of-hanoi':
+        return <TowerOfHanoiView state={engineState} onAction={handleEngineAction} disabled={roundPhase !== 'playing'} />;
+      case 'maze-runner':
+        return <MazeRunnerView state={engineState} onAction={handleEngineAction} disabled={roundPhase !== 'playing'} />;
+      case 'hex-bridge':
+        return <HexBridgeView state={engineState} onAction={handleEngineAction} disabled={isBoardDisabled} />;
+      case 'word-ladder':
+        return <WordLadderView state={engineState} onAction={handleEngineAction} disabled={roundPhase !== 'playing'} />;
+      case 'othello':
+        return <OthelloView state={engineState} onAction={handleEngineAction} disabled={isBoardDisabled} />;
+      case 'bst-rush':
+        return <BstRushView state={engineState} onAction={handleEngineAction} disabled={roundPhase !== 'playing'} />;
+      case 'dots-and-boxes':
+        return <DotsAndBoxesView state={engineState} onAction={handleEngineAction} disabled={isBoardDisabled} />;
+      case 'rps-blitz':
+        return <RpsBlitzView state={engineState} onAction={handleEngineAction} disabled={isBoardDisabled} />;
+      case 'battleship':
+        return <BattleshipView state={engineState} onAction={handleEngineAction} disabled={isBoardDisabled} />;
+      case 'checkers':
+        return <CheckersView state={engineState} onAction={handleEngineAction} disabled={isBoardDisabled} />;
+      case 'mancala':
+        return <MancalaView state={engineState} onAction={handleEngineAction} disabled={isBoardDisabled} />;
+      case 'gomoku':
+        return <GomokuView state={engineState} onAction={handleEngineAction} disabled={isBoardDisabled} />;
+      case 'ultimate-ttt':
+        return <UltimateTttView state={engineState} onAction={handleEngineAction} disabled={isBoardDisabled} />;
+      case 'chomp':
+        return <ChompView state={engineState} onAction={handleEngineAction} disabled={isBoardDisabled} />;
+      case 'sos-duel':
+        return <SosDuelView state={engineState} onAction={handleEngineAction} disabled={isBoardDisabled} />;
+      case 'quoridor':
+        return <QuoridorView state={engineState} onAction={handleEngineAction} disabled={isBoardDisabled} />;
+      case 'snakes-ladders':
+        return <SnakesLaddersView state={engineState} onAction={handleEngineAction} disabled={isBoardDisabled} />;
+      case 'ludo-mini':
+        return <LudoMiniView state={engineState} onAction={handleEngineAction} disabled={isBoardDisabled} />;
+      case 'math-blitz':
+        return <MathBlitzView state={engineState} onAction={handleEngineAction} disabled={isBoardDisabled} />;
+      case 'pong-duel':
+        return <PongDuelView state={engineState} onAction={handleEngineAction} disabled={roundPhase !== 'playing'} />;
+      case 'tank-artillery':
+        return <TankArtilleryView state={engineState} onAction={handleEngineAction} disabled={isBoardDisabled} />;
+      case 'wordle':
+        return <WordleView state={engineState} onAction={handleEngineAction} disabled={roundPhase !== 'playing'} />;
+      case 'hangman':
+        return <HangmanView state={engineState} onAction={handleEngineAction} disabled={roundPhase !== 'playing'} />;
+      case 'typing-blitz':
+        return <TypingBlitzView state={engineState} onAction={handleEngineAction} disabled={roundPhase !== 'playing'} />;
+      case 'nonogram':
+        return <NonogramView state={engineState} onAction={handleEngineAction} disabled={roundPhase !== 'playing'} />;
+      case 'color-flood':
+        return <ColorFloodView state={engineState} onAction={handleEngineAction} disabled={roundPhase !== 'playing'} />;
+      case 'lights-out':
+        return <LightsOutView state={engineState} onAction={handleEngineAction} disabled={roundPhase !== 'playing'} />;
+      case 'fifteen-puzzle':
+        return <FifteenPuzzleView state={engineState} onAction={handleEngineAction} disabled={roundPhase !== 'playing'} />;
+      case 'game-24':
+        return <Game24View state={engineState} onAction={handleEngineAction} disabled={roundPhase !== 'playing'} />;
+      case 'number-guess':
+        return <NumberGuessView state={engineState} onAction={handleEngineAction} disabled={roundPhase !== 'playing'} />;
+      case 'simon-says':
+        return <SimonSaysView state={engineState} onAction={handleEngineAction} disabled={roundPhase !== 'playing'} />;
+      case 'reaction-time':
+        return <ReactionTimeView state={engineState} onAction={handleEngineAction} disabled={roundPhase !== 'playing'} />;
+      case 'whack-a-mole':
+        return <WhackAMoleView state={engineState} onAction={handleEngineAction} disabled={roundPhase !== 'playing'} />;
+      case 'flappy-neon':
+        return <FlappyNeonView state={engineState} onAction={handleEngineAction} disabled={roundPhase !== 'playing'} />;
+      case 'brick-breaker':
+        return <BrickBreakerView state={engineState} onAction={handleEngineAction} disabled={roundPhase !== 'playing'} />;
+      case 'space-invaders':
+        return <SpaceInvadersView state={engineState} onAction={handleEngineAction} disabled={roundPhase !== 'playing'} />;
       default:
         return <div>Select a game to begin</div>;
     }

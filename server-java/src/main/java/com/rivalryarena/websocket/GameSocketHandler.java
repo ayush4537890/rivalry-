@@ -127,6 +127,10 @@ public class GameSocketHandler extends TextWebSocketHandler {
                 }
 
                 Room room = roomOpt.get();
+                if (sid.equals(room.getHostSessionId())) {
+                    emitTo(sid, "error", Map.of("message", "Host cannot join their own room as guest"));
+                    return;
+                }
                 if (room.getGuestSessionId() != null) {
                     emitTo(sid, "error", Map.of("message", "Room is already full"));
                     return;
@@ -156,6 +160,7 @@ public class GameSocketHandler extends TextWebSocketHandler {
             case "move": {
                 String roomCode = String.valueOf(data.get("roomCode"));
                 roomRegistry.getRoom(roomCode).ifPresent(room -> {
+                    if (!sid.equals(room.getHostSessionId()) && !sid.equals(room.getGuestSessionId())) return;
                     String opponentSid = sid.equals(room.getHostSessionId()) ? room.getGuestSessionId() : room.getHostSessionId();
                     if (opponentSid != null) {
                         emitTo(opponentSid, "opponent-move", data);
@@ -167,6 +172,7 @@ public class GameSocketHandler extends TextWebSocketHandler {
             case "progress": {
                 String roomCode = String.valueOf(data.get("roomCode"));
                 roomRegistry.getRoom(roomCode).ifPresent(room -> {
+                    if (!sid.equals(room.getHostSessionId()) && !sid.equals(room.getGuestSessionId())) return;
                     String opponentSid = sid.equals(room.getHostSessionId()) ? room.getGuestSessionId() : room.getHostSessionId();
                     if (opponentSid != null) {
                         emitTo(opponentSid, "opponent-progress", data);

@@ -49,10 +49,10 @@ public class AuthController {
 
     @PostMapping("/register")
     public ResponseEntity<?> register(@RequestBody Map<String, String> body) {
-        String username = body.get("username");
+        String username = body.get("username") != null ? body.get("username").trim() : null;
         String password = body.get("password");
 
-        if (username == null || username.trim().isEmpty() || password == null || password.length() < 3) {
+        if (username == null || username.isEmpty() || password == null || password.length() < 3) {
             return ResponseEntity.badRequest().body(Map.of("error", "Username and password (min 3 chars) required"));
         }
 
@@ -61,7 +61,7 @@ public class AuthController {
         }
 
         String userId = "user_" + UUID.randomUUID().toString().replace("-", "").substring(0, 8);
-        User user = new User(userId, username.trim(), false);
+        User user = new User(userId, username, false);
         user.setPasswordHash(passwordEncoder.encode(password));
         dataStore.saveUser(user);
 
@@ -104,7 +104,7 @@ public class AuthController {
 
         String userId = jwtUtil.getUserIdFromToken(token);
         Optional<User> userOpt = dataStore.findUserById(userId);
-        return userOpt.<ResponseEntity<?>>map(ResponseEntity::ok)
+        return userOpt.<ResponseEntity<?>>map(u -> ResponseEntity.ok(Map.of("user", u)))
                 .orElseGet(() -> ResponseEntity.status(404).body(Map.of("error", "User not found")));
     }
 }

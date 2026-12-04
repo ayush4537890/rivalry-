@@ -2,48 +2,50 @@
 const STORAGE_KEY = 'ra_personal_bests_v1';
 
 const GAME_METRIC_CONFIG = {
-  '2048': {
-    name: '2048 Sliding Puzzle',
-    type: 'score', // higher is better
-    unit: 'pts',
-    icon: '🔢',
-  },
-  'minesweeper': {
-    name: 'Minesweeper Race',
-    type: 'time', // lower is better
-    unit: 'time',
-    icon: '💣',
-  },
-  'speed-sudoku': {
-    name: 'Speed Sudoku',
-    type: 'time',
-    unit: 'time',
-    icon: '⚡',
-  },
-  'sudoku': {
-    name: 'Sudoku (9x9 Classic)',
-    type: 'time',
-    unit: 'time',
-    icon: '🧩',
-  },
-  'memory-cards': {
-    name: 'Memory Card Flip',
-    type: 'time',
-    unit: 'time',
-    icon: '🎴',
-  },
-  'tic-tac-toe': {
-    name: 'Tic-Tac-Toe',
-    type: 'streak', // consecutive wins
-    unit: 'wins',
-    icon: '❌',
-  },
-  'connect-four': {
-    name: 'Connect Four',
-    type: 'streak',
-    unit: 'wins',
-    icon: '🔴',
-  },
+  '2048': { name: '2048 Sliding Puzzle', type: 'score', unit: 'pts', icon: '🔢' },
+  'minesweeper': { name: 'Minesweeper Race', type: 'time', unit: 'time', icon: '💣' },
+  'speed-sudoku': { name: 'Speed Sudoku', type: 'time', unit: 'time', icon: '⚡' },
+  'sudoku': { name: 'Sudoku (9x9 Classic)', type: 'time', unit: 'time', icon: '🧩' },
+  'memory': { name: 'Memory Card Flip', type: 'time', unit: 'time', icon: '🎴' },
+  'tic-tac-toe': { name: 'Tic-Tac-Toe', type: 'streak', unit: 'wins', icon: '❌' },
+  'connect-four': { name: 'Connect Four', type: 'streak', unit: 'wins', icon: '🔴' },
+  'nim-arena': { name: 'Nim Battle', type: 'streak', unit: 'wins', icon: '🪙' },
+  'tower-of-hanoi': { name: 'Tower of Hanoi', type: 'time', unit: 'time', icon: '🗼' },
+  'maze-runner': { name: 'Maze Runner', type: 'time', unit: 'time', icon: '🧭' },
+  'hex-bridge': { name: 'Hex Bridge', type: 'streak', unit: 'wins', icon: '⬡' },
+  'word-ladder': { name: 'Word Ladder', type: 'time', unit: 'time', icon: '🪜' },
+  'othello': { name: 'Othello / Reversi', type: 'streak', unit: 'wins', icon: '⚫' },
+  'bst-rush': { name: 'BST Rush', type: 'score', unit: 'pts', icon: '🌳' },
+  'dots-and-boxes': { name: 'Dots & Boxes', type: 'streak', unit: 'wins', icon: '🔲' },
+  'rps-blitz': { name: 'Rock Paper Scissors', type: 'streak', unit: 'wins', icon: '✊' },
+  'battleship': { name: 'Battleship Mini', type: 'streak', unit: 'wins', icon: '🚢' },
+  'checkers': { name: 'Checkers', type: 'streak', unit: 'wins', icon: '👑' },
+  'mancala': { name: 'Mancala (Kalah)', type: 'streak', unit: 'wins', icon: '🥜' },
+  'gomoku': { name: 'Gomoku (5-in-a-Row)', type: 'streak', unit: 'wins', icon: '⭕' },
+  'ultimate-ttt': { name: 'Ultimate Tic-Tac-Toe', type: 'streak', unit: 'wins', icon: '⊞' },
+  'chomp': { name: 'Chomp', type: 'streak', unit: 'wins', icon: '🍫' },
+  'sos-duel': { name: 'SOS Grid Duel', type: 'streak', unit: 'wins', icon: '🔤' },
+  'quoridor': { name: 'Quoridor Mini', type: 'streak', unit: 'wins', icon: '🧱' },
+  'snakes-ladders': { name: 'Snakes & Ladders', type: 'streak', unit: 'wins', icon: '🐍' },
+  'ludo-mini': { name: 'Ludo Mini Sprint', type: 'streak', unit: 'wins', icon: '🎲' },
+  'math-blitz': { name: 'Math Blitz 1v1', type: 'streak', unit: 'wins', icon: '🧮' },
+  'pong-duel': { name: 'Neon Pong 1v1', type: 'streak', unit: 'wins', icon: '🏓' },
+  'tank-artillery': { name: 'Tank Artillery', type: 'streak', unit: 'wins', icon: '🎯' },
+  'wordle': { name: 'Wordle 5-Letter', type: 'time', unit: 'time', icon: '🟩' },
+  'hangman': { name: 'Hangman Rescue', type: 'time', unit: 'time', icon: '🔤' },
+  'typing-blitz': { name: 'Typing Speed Blitz', type: 'time', unit: 'time', icon: '⌨️' },
+  'nonogram': { name: 'Nonogram 5×5', type: 'time', unit: 'time', icon: '🖼️' },
+  'color-flood': { name: 'Color Flood', type: 'time', unit: 'time', icon: '🎨' },
+  'lights-out': { name: 'Lights Out', type: 'time', unit: 'time', icon: '💡' },
+  'fifteen-puzzle': { name: 'Sliding 15-Puzzle', type: 'time', unit: 'time', icon: '🔢' },
+  'game-24': { name: '24-Game Solver', type: 'time', unit: 'time', icon: '🃏' },
+  'number-guess': { name: 'Hot/Cold Guess', type: 'time', unit: 'time', icon: '🔍' },
+  'simon-says': { name: 'Simon Says', type: 'score', unit: 'pts', icon: '🟥' },
+  'reaction-time': { name: 'Reaction Reflex', type: 'time', unit: 'time', icon: '⚡' },
+  'whack-a-mole': { name: 'Whack-a-Mole', type: 'score', unit: 'pts', icon: '🐹' },
+  'flappy-neon': { name: 'Flappy Neon', type: 'score', unit: 'pts', icon: '🐤' },
+  'brick-breaker': { name: 'Brick Breaker', type: 'score', unit: 'pts', icon: '🧱' },
+  'space-invaders': { name: 'Space Invaders Mini', type: 'score', unit: 'pts', icon: '👾' },
 };
 
 function formatTime(ms) {
@@ -101,7 +103,6 @@ export function recordGameResult({ gameId, gameName, score = 0, timeMs = 0, won 
         isNewBest = true;
       }
     } else if (config.type === 'time') {
-      // Only record clear time if the puzzle was successfully solved/won
       const numTime = Number(timeMs) || 0;
       if (won && numTime > 0) {
         if (current.bestValue === null || numTime < current.bestValue) {

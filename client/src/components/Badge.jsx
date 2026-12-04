@@ -46,7 +46,7 @@ export default function Badge({ title, type, onRematch }) {
     return () => clearInterval(timer);
   }, [title.expiresAt]);
 
-  const isVictor = type === 'winner' || title.status === 'winner' || title.winnerName;
+  const isVictor = type ? type === 'winner' : title.status === 'winner';
 
   const opponentName = isVictor ? (title.loserName || 'Opponent') : (title.winnerName || 'Opponent');
   const titleDateStr = formatDate(title.createdAt || (title.expiresAt ? title.expiresAt - 7 * 86400000 : null));

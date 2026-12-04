@@ -136,6 +136,116 @@ const GAME_DSA_GUIDE = {
     whyChosen:
       'Bitmask registers allow 27 regional constraints to be validated simultaneously with bitwise logic, making move placement O(1) and puzzle solving ultra-fast.',
   },
+  'nim-arena': {
+    name: 'Nim Battle',
+    primaryDSA: 'Integer Pile Array + Bitwise XOR Register (Nim-Sum)',
+    algorithm: 'Sprague-Grundy Theorem & Bitwise XOR Game Theory',
+    timeComplexity: 'Move: O(1) | Optimal AI Nim-Sum Check: O(P) where P = 4 piles = O(1)',
+    spaceComplexity: 'O(P) = O(1) fixed space for 4 pile counters',
+    concepts: [
+      'Bitwise XOR (^) Parity Cancellation (Nim-Sum)',
+      'Sprague-Grundy Impartial Game Theory',
+      'Zero-Sum Losing/Winning State Classification',
+    ],
+    howItWorks: [
+      'Nim-Sum Calculation: Every turn, the engine XORs all 4 pile counts (p1 ^ p2 ^ p3 ^ p4). If the Nim-Sum is non-zero, the current player has a mathematically guaranteed winning move.',
+      'Optimal AI Move: The Hard RoboRival bot finds a pile where (pile ^ xorSum) < pile and removes the difference, forcing the opponent into a Nim-Sum = 0 trap.',
+      'Instant Execution: Because bitwise XOR executes in a single CPU cycle, AI evaluation takes O(1) time with zero recursion.',
+    ],
+    whyChosen:
+      'Bitwise XOR transforms a multi-pile combinatorial game tree into an exact O(1) algebraic check without needing deep tree search.',
+  },
+  'tower-of-hanoi': {
+    name: 'Tower of Hanoi',
+    primaryDSA: '3 Explicit LIFO Stacks (Peg A, Peg B, Peg C)',
+    algorithm: 'Recursive Divide-and-Conquer Optimal Solver (2^N - 1 Moves)',
+    timeComplexity: 'Move Push/Pop: O(1) | Validation Peek: O(1) | Optimal Move Count: O(2^N)',
+    spaceComplexity: 'O(N) discs across 3 LIFO Stack containers',
+    concepts: [
+      'LIFO Stacks (Last-In-First-Out) with Strict Top-Element Peek',
+      'Monotonic Decreasing Stack Invariant (Smaller Discs Always on Top)',
+      'Exponential Recursion Complexity (2^N - 1 Optimal Moves)',
+    ],
+    howItWorks: [
+      '3 Independent Stacks: Each peg is backed by a custom LIFO Stack. Only the top disc can be inspected via stack.peek() or moved via stack.pop().',
+      'Monotonic Invariant Guard: Before pushing a disc onto a target peg, the engine checks target.peek(). If the moving disc is larger than the top disc, the move is rejected in O(1) time.',
+      'Win Verification: Victory is detected in O(1) time when Peg C’s stack size equals the total number of discs.',
+    ],
+    whyChosen:
+      'Tower of Hanoi is the purest visual demonstration of LIFO Stack constraints and recursive 2^N - 1 problem decomposition.',
+  },
+  'maze-runner': {
+    name: 'Maze Runner',
+    primaryDSA: '2D Graph Grid + FIFO Queue (BFS) + Recursive DFS Stack',
+    algorithm: 'Recursive DFS Backtracking Maze Generator + BFS Shortest-Path Solver',
+    timeComplexity: 'Maze Gen: O(V) | BFS Shortest Path: O(V + E) | Player Move: O(1)',
+    spaceComplexity: 'O(V) for visited matrix, parent HashMap, and FIFO Queue',
+    concepts: [
+      'Graph Traversal on a 2D Implicit Adjacency Grid',
+      'Depth-First Search (DFS) Randomized Passage Carving',
+      'Breadth-First Search (BFS) Shortest-Path Reconstruction',
+    ],
+    howItWorks: [
+      'DFS Maze Generation: Starting from (0, 0), the engine shuffles 4 cardinal directions and carves corridors 2 cells at a time using recursive DFS backtracking, guaranteeing every cell is reachable.',
+      'BFS Shortest Path: A FIFO Queue explores outward level-by-level from Start to Goal, recording parent pointers in a Map to reconstruct the exact shortest path.',
+      'Step Comparison: Players can toggle the BFS Shortest Path overlay to compare their manual route against the mathematically shortest graph path.',
+    ],
+    whyChosen:
+      'Combining DFS for randomized maze generation with BFS for guaranteed shortest-path discovery showcases both fundamental graph traversal algorithms side by side.',
+  },
+  'hex-bridge': {
+    name: 'Hex Bridge',
+    primaryDSA: 'Disjoint Set Union (Union-Find) + Virtual Border Nodes',
+    algorithm: 'Path Compression + Union by Rank (Nearly O(1) α(N) Connectivity)',
+    timeComplexity: 'Place & Merge: O(α(N)) ≈ O(1) | Border Win Check: O(1)',
+    spaceComplexity: 'O(N²) parent & rank arrays',
+    concepts: ['Disjoint Set Union (Union-Find)', 'Path Compression', 'Virtual Source/Sink Border Nodes'],
+    howItWorks: [
+      'Each player has an independent Union-Find structure with 2 virtual border nodes (Left/Right for Blue, Top/Bottom for Red).',
+      'Placing a hex tile unions it with all adjacent friendly hexes and its touching border node in O(α(N)) time.',
+      'Victory is confirmed in O(1) the instant uf.connected(START, END) becomes true.',
+    ],
+    whyChosen: 'Union-Find checks path connectivity between opposite board edges instantaneously without running BFS/DFS on every single turn.',
+  },
+  'word-ladder': {
+    name: 'Word Ladder',
+    primaryDSA: 'Trie (Prefix Tree) + BFS Shortest Word Graph',
+    algorithm: 'O(L) Trie Dictionary Lookup + BFS Shortest Transformation Chain',
+    timeComplexity: 'Word Validation: O(L) = O(4) = O(1) | Shortest Ladder BFS: O(V + E)',
+    spaceComplexity: 'O(V × L) Trie nodes & BFS parent map',
+    concepts: ['Trie (Prefix Tree)', 'Breadth-First Search (BFS)', 'Hamming Distance-1 Edge Graph'],
+    howItWorks: [
+      'A Trie stores the bundled 4-letter dictionary for instant O(L) word membership validation.',
+      'BFS explores all 1-letter mutations from the start word to guarantee every generated puzzle is solvable in 3–5 steps.',
+    ],
+    whyChosen: 'Tries validate character prefixes in O(L) time, while BFS guarantees the shortest possible word transformation path.',
+  },
+  'othello': {
+    name: 'Othello / Reversi',
+    primaryDSA: '8×8 2D Matrix + 8-Directional Vector Raycasting',
+    algorithm: 'Flanking Line Capture + Corner-Weight Mobility Heuristic',
+    timeComplexity: 'Legal Move Scan: O(N²) = O(64) = O(1) | Flip Execution: O(N)',
+    spaceComplexity: 'O(1) fixed 8×8 board',
+    concepts: ['8-Directional Vector Raycasting', 'Mandatory Pass & Double-Pass End State', 'Corner-Weight AI Evaluation'],
+    howItWorks: [
+      'Each move casts rays along 8 directions to bracket opponent discs between two friendly discs.',
+      'If a player has 0 legal moves, the turn automatically passes; if both pass, the game ends and counts discs.',
+    ],
+    whyChosen: '8-way raycasting cleanly validates flanking captures and enforces official Othello pass/termination rules.',
+  },
+  'bst-rush': {
+    name: 'BST Rush',
+    primaryDSA: 'Binary Search Tree (BST) Nodes',
+    algorithm: 'Recursive BST Insertion & In-Order Sorted Traversal',
+    timeComplexity: 'Insert: O(h) | In-Order Traversal: O(N)',
+    spaceComplexity: 'O(N) tree nodes',
+    concepts: ['Binary Search Tree Invariant (Left < Root < Right)', 'In-Order Traversal Sorting', 'Tree Height Tracking'],
+    howItWorks: [
+      'Each incoming number is routed to the Left (< root) or Right (> root) subtree.',
+      'An in-order traversal of the resulting BST always yields the inserted numbers in ascending sorted order.',
+    ],
+    whyChosen: 'Visually demonstrates how BST branching partitions unsorted numbers into a sorted structure.',
+  },
 };
 
 export default function DSAInspector({ engine, state, gameTitle, gameId }) {
@@ -148,8 +258,23 @@ export default function DSAInspector({ engine, state, gameTitle, gameId }) {
   const normalizedKey = (gameId || gameTitle || '').toLowerCase().replace(/\s+/g, '-');
   const dsaInfo =
     GAME_DSA_GUIDE[normalizedKey] ||
-    Object.values(GAME_DSA_GUIDE).find((g) => normalizedKey.includes(g.name.toLowerCase())) ||
-    GAME_DSA_GUIDE['tic-tac-toe'];
+    Object.values(GAME_DSA_GUIDE).find((g) => normalizedKey.includes(g.name.toLowerCase())) || {
+      name: gameTitle || 'Arena Game',
+      primaryDSA: 'Pure Deterministic State Machine + Seeded Mulberry32 PRNG',
+      algorithm: 'Pure Transition Function (state, action) => { state, events }',
+      timeComplexity: 'Action Transition: O(1) / Bounded Grid',
+      spaceComplexity: 'O(1) Local Browser Memory (Zero Database)',
+      concepts: [
+        'Decoupled Pure Game Engine Architecture',
+        'Seeded Mulberry32 Pseudorandomness',
+        'Zero-Database Client-Side Execution',
+      ],
+      howItWorks: [
+        'All game rules, validations, and win conditions execute inside a pure JavaScript state machine decoupled from React.',
+        'Every move is validated against strict edge-case and loophole guards before updating the UI.',
+      ],
+      whyChosen: 'Pure state-machine engines guarantee deterministic gameplay, zero network latency, and full offline playability.',
+    };
 
   // Metrics from engine
   const metrics = open && engine.inspect ? engine.inspect(state) : null;

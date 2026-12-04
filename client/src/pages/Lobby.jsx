@@ -1,9 +1,8 @@
-// client/src/pages/Lobby.jsx — Pre-Match Lobby, Series Configuration & Online Waiting Room
+// client/src/pages/Lobby.jsx — Pre-Match Lobby & Series Configuration (Offline / Local / Bot)
 import React, { useState, useEffect } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
-import { getVersusGames, getSoloGames, getGame } from '../engines/registry.js';
+import { getVersusGames } from '../engines/registry.js';
 import { useAuth } from '../net/AuthContext.jsx';
-import { socket, syncUser, createRoom, joinRoom, leaveRoom } from '../net/socket.js';
 import { getActiveRivalries, clearRivalry } from '../core/rivalryStorage.js';
 
 export default function Lobby() {
@@ -13,9 +12,10 @@ export default function Lobby() {
 
   const versusGames = getVersusGames();
   const preselectedGame = location.state?.selectedGame;
-  const initialOpponent = location.state?.opponentType || 'bot';
+  const requestedOpponent = location.state?.opponentType;
+  const initialOpponent = requestedOpponent === 'local' ? 'local' : 'bot';
 
-  const [opponentType, setOpponentType] = useState(initialOpponent); // 'bot', 'local', 'online'
+  const [opponentType, setOpponentType] = useState(initialOpponent); // 'bot' | 'local'
   const [botDifficulty, setBotDifficulty] = useState('medium'); // 'easy', 'medium', 'hard'
   const [format, setFormat] = useState(1); // 1 (Single match), 2, 3, 5
   const [titleMode, setTitleMode] = useState(false);
@@ -25,14 +25,6 @@ export default function Lobby() {
       : ['tic-tac-toe']
   );
 
-  // Online Room State
-  const [roomState, setRoomState] = useState(null); // room object from socket
-  const [isHost, setIsHost] = useState(false);
-  const [joinCodeInput, setJoinCodeInput] = useState('');
-  const [joinError, setJoinError] = useState('');
-  const [countdown, setCountdown] = useState(null); // 3, 2, 1 countdown before match starts
-  const [copiedCode, setCopiedCode] = useState(false);
-
   // Active Rivalry Grudges & Titles
   const [rivalries, setRivalries] = useState(() => getActiveRivalries());
 
@@ -41,7 +33,6 @@ export default function Lobby() {
   }, [user]);
 
   const currentName = user?.username || 'Player 1';
-  // Grudge where current user is the loser
   const activeGrudge = rivalries.find(
     (r) =>
       r.loserName?.toLowerCase() === currentName.toLowerCase() ||
@@ -49,7 +40,6 @@ export default function Lobby() {
       r.loserName?.toLowerCase() === 'player 1' ||
       r.loserName?.toLowerCase() === 'challenger'
   );
-  // Title where current user is the reigning winner
   const reigningTitle = rivalries.find(
     (r) =>
       r.winnerName?.toLowerCase() === currentName.toLowerCase() ||
@@ -82,73 +72,6 @@ export default function Lobby() {
     setRivalries(getActiveRivalries());
   };
 
-  // Sync user with socket on mount
-  useEffect(() => {
-    if (user) {
-      syncUser(user);
-    }
-  }, [user]);
-
-  // Socket room listeners
-  useEffect(() => {
-    function onRoomUpdated(data) {
-      if (data && data.room) {
-        setRoomState(data.room);
-      }
-    }
-
-    function onCountdownStart(data) {
-      if (data && data.room) {
-        setRoomState(data.room);
-        let count = data.countdownSec || 3;
-        setCountdown(count);
-
-        const timer = setInterval(() => {
-          count -= 1;
-          if (count > 0) {
-            setCountdown(count);
-          } else {
-            clearInterval(timer);
-            setCountdown(0);
-            // Navigate both players to match
-            navigate('/play', {
-              state: {
-                format: data.room.seriesConfig?.format || 1,
-                titleMode: data.room.seriesConfig?.titleMode || false,
-                games: data.room.seriesConfig?.games || ['tic-tac-toe'],
-                players: [
-                  { id: data.room.host.id, username: data.room.host.username },
-                  { id: data.room.guest.id, username: data.room.guest.username },
-                ],
-                isOnline: true,
-                roomCode: data.room.code,
-                myPlayerIndex: isHost ? 0 : 1,
-                seed: data.seed || Date.now(),
-              },
-            });
-          }
-        }, 1000);
-      }
-    }
-
-    function onRoomClosed(data) {
-      alert(data?.reason || 'Room was closed by the host.');
-      setRoomState(null);
-      setIsHost(false);
-      setCountdown(null);
-    }
-
-    socket.on('room-updated', onRoomUpdated);
-    socket.on('match-countdown-start', onCountdownStart);
-    socket.on('room-closed', onRoomClosed);
-
-    return () => {
-      socket.off('room-updated', onRoomUpdated);
-      socket.off('match-countdown-start', onCountdownStart);
-      socket.off('room-closed', onRoomClosed);
-    };
-  }, [isHost, navigate]);
-
   const handleSelectOpponentType = (type) => {
     setOpponentType(type);
     if (type === 'bot') {
@@ -165,57 +88,6 @@ export default function Lobby() {
         return [...prev, id];
       }
     });
-  };
-
-  const handleCreateRoom = () => {
-    const pName = user?.username || `Player_${Math.random().toString(36).substring(2, 6)}`;
-    createRoom(
-      {
-        format,
-        titleMode: titleMode,
-        games: selectedGames,
-        hostName: pName,
-      },
-      (res) => {
-        if (res.success) {
-          setIsHost(true);
-          setRoomState(res.room);
-        } else {
-          alert('Could not create room: ' + (res.error || 'Server error'));
-        }
-      }
-    );
-  };
-
-  const handleJoinRoom = () => {
-    if (!joinCodeInput.trim()) return;
-    setJoinError('');
-    const pName = user?.username || `Player_${Math.random().toString(36).substring(2, 6)}`;
-    joinRoom(joinCodeInput.trim().toUpperCase(), pName, (res) => {
-      if (res.success) {
-        setIsHost(false);
-        setRoomState(res.room);
-      } else {
-        setJoinError(res.error || 'Room not found. Check the code.');
-      }
-    });
-  };
-
-  const handleCancelRoom = () => {
-    if (roomState?.code) {
-      leaveRoom(roomState.code, () => {});
-    }
-    setRoomState(null);
-    setIsHost(false);
-    setCountdown(null);
-  };
-
-  const copyRoomCode = () => {
-    if (roomState?.code) {
-      navigator.clipboard.writeText(roomState.code);
-      setCopiedCode(true);
-      setTimeout(() => setCopiedCode(false), 2000);
-    }
   };
 
   const handleStartLocalOrBotMatch = () => {
@@ -243,203 +115,23 @@ export default function Lobby() {
     });
   };
 
-  // ── Render Dedicated Waiting Room View ──
-  if (roomState) {
-    const hasGuest = Boolean(roomState.guest);
-
-    return (
-      <div style={{ maxWidth: 660, margin: '2rem auto', display: 'flex', flexDirection: 'column', gap: '1.5rem' }}>
-        <div className="card" style={{ textAlign: 'center', padding: '2.5rem 2rem', background: '#ffffff', border: '2px solid #fed7aa' }}>
-          <div className="badge badge-orange" style={{ marginBottom: '1rem', fontSize: '0.85rem' }}>
-            🌐 ONLINE BATTLE ROOM
-          </div>
-
-          <h2 style={{ fontSize: '2rem', marginBottom: '0.5rem', color: '#0f172a' }}>Room Ready!</h2>
-          <p style={{ color: 'var(--text-secondary)', fontSize: '0.95rem', marginBottom: '1.5rem' }}>
-            Share this 4-letter code with your friend to enter the arena.
-          </p>
-
-          {/* Large Glowing Room Code */}
-          <div
-            style={{
-              display: 'inline-flex',
-              alignItems: 'center',
-              gap: '1.2rem',
-              padding: '1rem 2.4rem',
-              background: '#fff7ed',
-              border: '3px dashed #ea580c',
-              borderRadius: '18px',
-              boxShadow: '0 8px 24px rgba(234, 88, 12, 0.15)',
-              marginBottom: '1.8rem',
-            }}
-          >
-            <span
-              style={{
-                fontFamily: 'var(--font-display)',
-                fontSize: '3rem',
-                letterSpacing: '0.22em',
-                color: '#ea580c',
-                fontWeight: 900,
-              }}
-            >
-              {roomState.code}
-            </span>
-            <button
-              onClick={copyRoomCode}
-              className="btn btn-primary"
-              style={{ padding: '0.55rem 1.2rem', fontSize: '0.9rem' }}
-            >
-              {copiedCode ? '✓ Copied!' : '📋 Copy'}
-            </button>
-          </div>
-
-          {/* Players Slot Row */}
-          <div
-            style={{
-              display: 'grid',
-              gridTemplateColumns: '1fr auto 1fr',
-              alignItems: 'center',
-              gap: '1rem',
-              background: '#f8fafc',
-              padding: '1.4rem',
-              borderRadius: '16px',
-              border: '2px solid #e2e8f0',
-              marginBottom: '1.8rem',
-            }}
-          >
-            {/* Player 1 (Blue) */}
-            <div style={{ textAlign: 'center' }}>
-              <div style={{ fontSize: '0.78rem', color: '#2563eb', fontWeight: 800, marginBottom: '0.2rem' }}>
-                PLAYER 1 (BLUE) {isHost ? '(YOU)' : ''}
-              </div>
-              <div style={{ fontSize: '1.25rem', fontWeight: 900, color: '#0f172a' }}>
-                👑 {roomState.host?.username || 'Host'}
-              </div>
-              <span className="badge badge-blue" style={{ marginTop: '0.4rem', fontSize: '0.72rem' }}>
-                READY
-              </span>
-            </div>
-
-            {/* VS Badge */}
-            <div
-              style={{
-                fontSize: '1.5rem',
-                fontFamily: 'var(--font-display)',
-                fontWeight: 900,
-                color: '#ea580c',
-              }}
-            >
-              VS
-            </div>
-
-            {/* Player 2 (Red) */}
-            <div style={{ textAlign: 'center' }}>
-              <div style={{ fontSize: '0.78rem', color: '#dc2626', fontWeight: 800, marginBottom: '0.2rem' }}>
-                PLAYER 2 (RED) {!isHost ? '(YOU)' : ''}
-              </div>
-              {hasGuest ? (
-                <>
-                  <div style={{ fontSize: '1.25rem', fontWeight: 900, color: '#0f172a' }}>
-                    ⚔️ {roomState.guest?.username || 'Guest'}
-                  </div>
-                  <span className="badge badge-red" style={{ marginTop: '0.4rem', fontSize: '0.72rem' }}>
-                    CONNECTED!
-                  </span>
-                </>
-              ) : (
-                <>
-                  <div style={{ fontSize: '0.95rem', color: 'var(--text-muted)', fontStyle: 'italic', fontWeight: 600 }}>
-                    Waiting for friend...
-                  </div>
-                  <div
-                    style={{
-                      display: 'inline-block',
-                      marginTop: '0.4rem',
-                      width: 14,
-                      height: 14,
-                      borderRadius: '50%',
-                      background: '#f59e0b',
-                      boxShadow: '0 0 10px #f59e0b',
-                    }}
-                  />
-                </>
-              )}
-            </div>
-          </div>
-
-          {/* Countdown Overlay when Opponent has Connected */}
-          {countdown !== null && (
-            <div
-              style={{
-                padding: '1.4rem',
-                background: '#fff7ed',
-                border: '2px solid #ea580c',
-                borderRadius: '16px',
-                marginBottom: '1.5rem',
-                boxShadow: '0 8px 25px rgba(234, 88, 12, 0.2)',
-              }}
-            >
-              <div style={{ fontSize: '1.15rem', fontWeight: 900, color: '#c2410c', marginBottom: '0.3rem' }}>
-                BOTH PLAYERS CONNECTED!
-              </div>
-              <div
-                style={{
-                  fontSize: '3.5rem',
-                  fontFamily: 'var(--font-display)',
-                  color: '#ea580c',
-                  fontWeight: 900,
-                }}
-              >
-                {countdown > 0 ? countdown : 'BATTLE!'}
-              </div>
-              <div style={{ fontSize: '0.9rem', color: 'var(--text-secondary)', fontWeight: 600 }}>
-                Launching match synchronized...
-              </div>
-            </div>
-          )}
-
-          {/* Series Config Summary */}
-          <div style={{ fontSize: '0.9rem', color: 'var(--text-secondary)', marginBottom: '1.6rem' }}>
-            <strong>Settings:</strong>{' '}
-            {roomState.seriesConfig?.format === 1
-              ? 'Single Round (1 Match)'
-              : `Best of ${roomState.seriesConfig?.format}`}{' '}
-            • {roomState.seriesConfig?.titleMode ? '🏆 Title Match' : '🛡️ Friendly'} • Games:{' '}
-            {roomState.seriesConfig?.games?.map((gid) => getGame(gid)?.name).join(', ')}
-          </div>
-
-          {/* Cancel Button */}
-          <button
-            onClick={handleCancelRoom}
-            className="btn btn-red"
-            style={{ padding: '0.7rem 2.2rem' }}
-          >
-            ❌ Leave Room & Return to Lobby
-          </button>
-        </div>
-      </div>
-    );
-  }
-
-  // ── Render Normal Lobby Configuration ──
   return (
     <div style={{ maxWidth: 860, margin: '1rem auto', display: 'flex', flexDirection: 'column', gap: '1.8rem' }}>
       <div>
         <h2 style={{ fontSize: '2.4rem', color: '#0f172a' }}>1v1 Rivalry Battle Lobby</h2>
         <p style={{ color: 'var(--text-secondary)', fontSize: '1rem', marginTop: '0.2rem' }}>
-          Configure your opponent, series format, and battle pool. Solo puzzles (2048 & Sudoku) are available in Solo Mode.
+          Configure your opponent, series format, and battle pool. Play against RoboRival AI or challenge a friend in Local Pass & Play.
         </p>
       </div>
 
-      {/* Active Rivalry Grudge / Crushed Title Alert */}
+      {/* Persistent Active Grudge / Crushed Banner */}
       {activeGrudge && (
         <div
           className="card"
           style={{
             border: '2px solid #ef4444',
-            background: 'linear-gradient(135deg, #fef2f2 0%, #ffffff 100%)',
-            boxShadow: '0 10px 25px rgba(239, 68, 68, 0.15)',
-            padding: '1.4rem 1.8rem',
+            background: '#fef2f2',
+            boxShadow: '0 8px 24px rgba(239, 68, 68, 0.14)',
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'space-between',
@@ -449,47 +141,47 @@ export default function Lobby() {
         >
           <div>
             <div className="badge badge-red" style={{ marginBottom: '0.4rem', fontSize: '0.82rem' }}>
-              💀 CRUSHED TITLE ACTIVE (7 DAYS)
+              💀 ACTIVE DEFEAT TITLE • 7 DAYS
             </div>
             <div style={{ fontSize: '1.4rem', fontWeight: 900, color: '#0f172a' }}>
               You were crushed by{' '}
-              <span style={{ color: '#ef4444' }}>
+              <span style={{ color: '#dc2626' }}>
                 {activeGrudge.winnerName}
               </span>
             </div>
             <div style={{ fontSize: '0.92rem', color: 'var(--text-secondary)', marginTop: '0.3rem' }}>
-              Conquered in <strong>{activeGrudge.gameName}</strong> ({activeGrudge.score}). Settle the grudge to reclaim your honor!
+              Defeated in <strong>{activeGrudge.gameName}</strong> ({activeGrudge.score}). Defeat them back to reclaim your honor!
             </div>
           </div>
+
           <div style={{ display: 'flex', gap: '0.8rem', alignItems: 'center' }}>
             <button
               onClick={() => handleRevengeChallenge(activeGrudge)}
               className="btn btn-red"
-              style={{ padding: '0.75rem 1.8rem', fontWeight: 800, fontSize: '0.95rem' }}
+              style={{ padding: '0.75rem 1.8rem', fontWeight: 800 }}
             >
-              ⚔️ Reclaim Title — Challenge {activeGrudge.winnerName}!
+              ⚔️ Reclaim Honor (Rematch)
             </button>
             <button
               onClick={() => handleDismissGrudge(activeGrudge.id)}
               className="btn"
-              style={{ padding: '0.55rem 0.9rem', fontSize: '0.85rem' }}
-              title="Dismiss grudge notice"
+              style={{ padding: '0.75rem 1rem', fontSize: '0.85rem' }}
+              title="Dismiss Title"
             >
-              ✕
+              ✕ Dismiss
             </button>
           </div>
         </div>
       )}
 
-      {/* Reigning Champion Title Banner */}
-      {reigningTitle && !activeGrudge && (
+      {/* Reigning Victory Title Banner */}
+      {!activeGrudge && reigningTitle && (
         <div
           className="card"
           style={{
             border: '2px solid #f59e0b',
-            background: 'linear-gradient(135deg, #fffbeb 0%, #ffffff 100%)',
-            boxShadow: '0 10px 25px rgba(245, 158, 11, 0.15)',
-            padding: '1.4rem 1.8rem',
+            background: '#fffbeb',
+            boxShadow: '0 8px 24px rgba(245, 158, 11, 0.14)',
             display: 'flex',
             alignItems: 'center',
             justifyContent: 'space-between',
@@ -521,36 +213,29 @@ export default function Lobby() {
         </div>
       )}
 
-      {/* Opponent Selection */}
+      {/* Opponent Selection (Bot AI or Local Pass & Play) */}
       <div className="card">
         <h3 style={{ marginBottom: '1rem', color: '#2563eb' }}>1. Select Opponent Mode</h3>
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '1rem' }}>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, 1fr)', gap: '1rem' }}>
           <button
             onClick={() => handleSelectOpponentType('bot')}
             className={`btn ${opponentType === 'bot' ? 'btn-blue' : ''}`}
-            style={{ justifyContent: 'center', padding: '0.9rem', fontSize: '1rem' }}
+            style={{ justifyContent: 'center', padding: '0.95rem', fontSize: '1rem' }}
           >
             🤖 Bot (RoboRival)
           </button>
           <button
             onClick={() => handleSelectOpponentType('local')}
             className={`btn ${opponentType === 'local' ? 'btn-blue' : ''}`}
-            style={{ justifyContent: 'center', padding: '0.9rem', fontSize: '1rem' }}
+            style={{ justifyContent: 'center', padding: '0.95rem', fontSize: '1rem' }}
           >
             👥 Local Pass & Play
-          </button>
-          <button
-            onClick={() => handleSelectOpponentType('online')}
-            className={`btn ${opponentType === 'online' ? 'btn-blue' : ''}`}
-            style={{ justifyContent: 'center', padding: '0.9rem', fontSize: '1rem' }}
-          >
-            🌐 Online Friend
           </button>
         </div>
 
         {/* Bot Difficulty Selector */}
         {opponentType === 'bot' && (
-          <div style={{ marginTop: '1.2rem', display: 'flex', gap: '0.8rem', alignItems: 'center' }}>
+          <div style={{ marginTop: '1.2rem', display: 'flex', gap: '0.8rem', alignItems: 'center', flexWrap: 'wrap' }}>
             <span style={{ fontSize: '0.95rem', color: 'var(--text-secondary)', fontWeight: 700 }}>
               AI Difficulty:
             </span>
@@ -572,60 +257,6 @@ export default function Lobby() {
                 {lvl.toUpperCase()}
               </button>
             ))}
-          </div>
-        )}
-
-        {/* Online Room Join / Create Options */}
-        {opponentType === 'online' && (
-          <div
-            style={{
-              marginTop: '1.4rem',
-              padding: '1.4rem',
-              background: '#fff7ed',
-              borderRadius: '16px',
-              border: '2px solid #fed7aa',
-            }}
-          >
-            <div style={{ fontSize: '1rem', fontWeight: 800, marginBottom: '0.8rem', color: '#c2410c' }}>
-              Have a 4-letter room code from a friend?
-            </div>
-            <div style={{ display: 'flex', gap: '0.8rem', alignItems: 'center', flexWrap: 'wrap' }}>
-              <input
-                type="text"
-                placeholder="ROOM CODE"
-                value={joinCodeInput}
-                onChange={(e) => setJoinCodeInput(e.target.value.toUpperCase())}
-                maxLength={4}
-                style={{
-                  width: 160,
-                  padding: '0.65rem 0.9rem',
-                  fontSize: '1.2rem',
-                  textAlign: 'center',
-                  fontWeight: 900,
-                  letterSpacing: '0.22em',
-                  background: '#ffffff',
-                  color: '#ea580c',
-                  border: '2px solid #ea580c',
-                  borderRadius: 'var(--radius-sm)',
-                  boxShadow: 'inset 0 2px 4px rgba(0,0,0,0.06)',
-                }}
-              />
-              <button
-                onClick={handleJoinRoom}
-                className="btn btn-primary"
-                style={{ padding: '0.65rem 1.5rem', fontSize: '0.95rem' }}
-              >
-                Join Room ➔
-              </button>
-            </div>
-            {joinError && (
-              <div style={{ marginTop: '0.6rem', color: '#ef4444', fontSize: '0.88rem', fontWeight: 700 }}>
-                ⚠️ {joinError}
-              </div>
-            )}
-            <div style={{ marginTop: '0.8rem', fontSize: '0.85rem', color: 'var(--text-secondary)' }}>
-              Or configure your series settings below and click <strong>"Create Online Room"</strong> to get your code.
-            </div>
           </div>
         )}
       </div>
@@ -690,7 +321,7 @@ export default function Lobby() {
         </div>
       </div>
 
-      {/* 1v1 Games Selection Pool - Removed Tic-Tac-Toe Only button */}
+      {/* 1v1 Games Selection Pool */}
       <div className="card">
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1.2rem' }}>
           <div>
@@ -747,23 +378,13 @@ export default function Lobby() {
 
       {/* Start Button */}
       <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: '0.5rem' }}>
-        {opponentType === 'online' ? (
-          <button
-            onClick={handleCreateRoom}
-            className="btn btn-primary"
-            style={{ padding: '0.95rem 2.8rem', fontSize: '1.15rem', fontWeight: 800 }}
-          >
-            Create Online Room ➔
-          </button>
-        ) : (
-          <button
-            onClick={handleStartLocalOrBotMatch}
-            className="btn btn-primary"
-            style={{ padding: '0.95rem 2.8rem', fontSize: '1.15rem', fontWeight: 800 }}
-          >
-            Start Battle ➔
-          </button>
-        )}
+        <button
+          onClick={handleStartLocalOrBotMatch}
+          className="btn btn-primary"
+          style={{ padding: '0.95rem 2.8rem', fontSize: '1.15rem', fontWeight: 800 }}
+        >
+          Start Battle ➔
+        </button>
       </div>
     </div>
   );

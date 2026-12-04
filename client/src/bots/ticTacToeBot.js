@@ -63,6 +63,7 @@ function randomMove(board) {
 }
 
 export function getMove(state, difficulty = 'medium') {
+  if (!state || state.phase !== 'playing') return null;
   const board = state.board.map(row => [...row]);
   const me = state.currentPlayer;
   const opponent = 1 - me;

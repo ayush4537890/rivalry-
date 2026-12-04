@@ -1,5 +1,6 @@
 package com.rivalryarena.model;
 
+import com.fasterxml.jackson.annotation.JsonAlias;
 import org.springframework.data.annotation.Id;
 import org.springframework.data.mongodb.core.mapping.Document;
 import java.util.ArrayList;
@@ -28,7 +29,8 @@ public class MatchRecord {
     public static class RoundRecord {
         private int roundNumber;
         private String gameId;
-        private String winnerId;
+        @JsonAlias("winner")
+    private String winnerId;
         private boolean isDraw;
         private long durationMs;
 
@@ -52,6 +54,7 @@ public class MatchRecord {
     private int format = 1;
     private boolean titleMode = false;
     private List<PlayerInfo> players = new ArrayList<>();
+    @JsonAlias("winner")
     private String winnerId;
     private String winnerName;
     private String loserId;

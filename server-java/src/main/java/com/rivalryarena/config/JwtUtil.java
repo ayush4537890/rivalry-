@@ -1,5 +1,6 @@
 package com.rivalryarena.config;
 
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
 import javax.crypto.Mac;
@@ -11,7 +12,8 @@ import java.util.Base64;
 @Component
 public class JwtUtil {
 
-    private static final String SECRET = "rivalry-arena-secret-key-for-jwt-tokens-2026";
+    @Value("${jwt.secret:${JWT_SECRET:rivalry-arena-dev-secret-change-in-production}}")
+    private String secret;
     private static final long EXPIRATION_MS = 30L * 24 * 60 * 60 * 1000; // 30 days
 
     private static final Base64.Encoder encoder = Base64.getUrlEncoder().withoutPadding();
@@ -26,7 +28,7 @@ public class JwtUtil {
         String encodedHeader = encoder.encodeToString(header.getBytes(StandardCharsets.UTF_8));
         String encodedPayload = encoder.encodeToString(payload.getBytes(StandardCharsets.UTF_8));
         String content = encodedHeader + "." + encodedPayload;
-        String signature = sign(content, SECRET);
+        String signature = sign(content, secret);
 
         return content + "." + signature;
     }
@@ -37,7 +39,7 @@ public class JwtUtil {
         if (parts.length != 3) return false;
 
         String content = parts[0] + "." + parts[1];
-        String expectedSignature = sign(content, SECRET);
+        String expectedSignature = sign(content, secret);
         if (!MessageDigest.isEqual(parts[2].getBytes(StandardCharsets.UTF_8), expectedSignature.getBytes(StandardCharsets.UTF_8))) {
             return false;
         }
