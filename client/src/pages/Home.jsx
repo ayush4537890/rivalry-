@@ -11,6 +11,11 @@ const DSA_IDS = new Set([
   'hex-bridge', 'word-ladder', 'othello', 'bst-rush',
 ]);
 
+const CLASSIC_PACK_IDS = new Set([
+  'chess', 'crazy-eights', 'carrom', 'pool-8ball', 'air-hockey',
+  'blackjack', 'solitaire', 'snake', 'block-stack', 'dino-run', 'fruit-slice',
+]);
+
 function GameShelf({ title, badge, games, onViewAll }) {
   const shelfRef = useRef(null);
   const scrollBy = (dx) => {
@@ -86,18 +91,22 @@ export default function Home() {
 
   const versusGames = useMemo(() => GAME_REGISTRY.filter((g) => g.modeType === 'versus'), []);
   const soloGames = useMemo(() => GAME_REGISTRY.filter((g) => g.modeType === 'solo'), []);
+  const classicPackGames = useMemo(() => GAME_REGISTRY.filter((g) => CLASSIC_PACK_IDS.has(g.id)), []);
   const dsaGames = useMemo(() => GAME_REGISTRY.filter((g) => DSA_IDS.has(g.id)), []);
   const strategyGames = useMemo(() => GAME_REGISTRY.filter((g) => g.category === 'Strategy'), []);
+  const cardGames = useMemo(() => GAME_REGISTRY.filter((g) => g.category === 'Cards'), []);
   const puzzleGames = useMemo(() => GAME_REGISTRY.filter((g) => g.category === 'Puzzle'), []);
   const arcadeGames = useMemo(() => GAME_REGISTRY.filter((g) => g.category === 'Arcade'), []);
 
   const sidebarItems = [
     { id: 'discover', label: '🏠 Discover', count: null },
+    { id: 'classics', label: '♞ Chess & Classics', count: classicPackGames.length },
     { id: 'versus', label: '⚔️ 1v1 Arena', count: versusGames.length },
     { id: 'solo', label: '🧩 Solo Games', count: soloGames.length },
     { id: 'dsa', label: '🧠 DSA Showcase', count: dsaGames.length },
     { id: 'divider' },
     { id: 'strategy', label: '♟️ Strategy', count: strategyGames.length },
+    { id: 'cards', label: '🃏 Card Games', count: cardGames.length },
     { id: 'puzzle', label: '🔍 Puzzle', count: puzzleGames.length },
     { id: 'arcade', label: '🕹️ Arcade', count: arcadeGames.length },
     { id: 'all', label: '🌐 All Games', count: GAME_REGISTRY.length },
@@ -114,16 +123,18 @@ export default function Home() {
       );
     }
     switch (activeCategory) {
+      case 'classics': return classicPackGames;
       case 'versus': return versusGames;
       case 'solo': return soloGames;
       case 'dsa': return dsaGames;
       case 'strategy': return strategyGames;
+      case 'cards': return cardGames;
       case 'puzzle': return puzzleGames;
       case 'arcade': return arcadeGames;
       case 'all': return GAME_REGISTRY;
       default: return null;
     }
-  }, [activeCategory, navSearchQuery, versusGames, soloGames, dsaGames, strategyGames, puzzleGames, arcadeGames]);
+  }, [activeCategory, navSearchQuery, classicPackGames, versusGames, soloGames, dsaGames, strategyGames, cardGames, puzzleGames, arcadeGames]);
 
   return (
     <div className="hub-layout">
@@ -217,7 +228,7 @@ export default function Home() {
             >
               <div style={{ maxWidth: '540px' }}>
                 <div className="badge badge-orange" style={{ marginBottom: '0.5rem', fontSize: '0.72rem' }}>
-                  🔥 {GAME_REGISTRY.length} ZERO-DATABASE GAMES • LIVE DSA INSPECTOR
+                  🔥 {GAME_REGISTRY.length} INSTANT GAMES • CHESS, CARDS, ARCADE &amp; DSA
                 </div>
                 <h1
                   style={{
@@ -249,6 +260,14 @@ export default function Home() {
             {recentGames.length > 0 && (
               <GameShelf title="⏱️ Jump Back In" badge="RECENT" games={recentGames} />
             )}
+
+            {/* Shelf 0: New Chess, Cards & Classic Arcade Pack */}
+            <GameShelf
+              title="♞ Chess, Cards & Classic Arcade"
+              badge="NEW PACK"
+              games={classicPackGames}
+              onViewAll={() => setActiveCategory('classics')}
+            />
 
             {/* Shelf 1: Top 1v1 Rivalry Games */}
             <GameShelf

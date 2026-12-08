@@ -85,6 +85,24 @@ import * as flappyNeonEngine from './flappyNeon.js';
 import * as brickBreakerEngine from './brickBreaker.js';
 import * as spaceInvadersEngine from './spaceInvaders.js';
 
+// Batch 6 Classic Chess, Cards & Arcade Expansion (Non-DSA)
+import * as chessEngine from './chess.js';
+import * as chessBot from '../bots/chessBot.js';
+import * as crazyEightsEngine from './crazyEights.js';
+import * as crazyEightsBot from '../bots/crazyEightsBot.js';
+import * as carromEngine from './carrom.js';
+import * as carromBot from '../bots/carromBot.js';
+import * as pool8BallEngine from './pool8Ball.js';
+import * as pool8BallBot from '../bots/pool8BallBot.js';
+import * as airHockeyEngine from './airHockey.js';
+import * as airHockeyBot from '../bots/airHockeyBot.js';
+import * as blackjackEngine from './blackjack.js';
+import * as solitaireEngine from './solitaire.js';
+import * as snakeEngine from './snake.js';
+import * as blockStackEngine from './blockStack.js';
+import * as dinoRunEngine from './dinoRun.js';
+import * as fruitSliceEngine from './fruitSlice.js';
+
 export const GAME_REGISTRY = [
   // ── 1v1 Rivalry Games (Turn-based & Head-to-Head) ──
   {
@@ -571,6 +589,128 @@ export const GAME_REGISTRY = [
     modeType: 'solo',
     description: 'Defend the base and blast all 21 descending alien invaders.',
     engine: spaceInvadersEngine,
+    bot: null,
+  },
+  // ── Classic Chess, Cards & Non-DSA Arcade Expansion ──
+  {
+    id: 'chess',
+    name: 'Classic Chess',
+    category: 'Strategy',
+    icon: '♞',
+    format: 'turn-based',
+    modeType: 'versus',
+    description: 'Full 8x8 Chess with castling, en passant, promotion & Alpha-Beta AI.',
+    engine: chessEngine,
+    bot: chessBot,
+  },
+  {
+    id: 'crazy-eights',
+    name: 'Switch Cards (Crazy 8s)',
+    category: 'Cards',
+    icon: '🃏',
+    format: 'turn-based',
+    modeType: 'versus',
+    description: 'UNO-style 1v1 shedding game: match suit/rank, drop +2, Skip & Wild 8s.',
+    engine: crazyEightsEngine,
+    bot: crazyEightsBot,
+  },
+  {
+    id: 'carrom',
+    name: 'Carrom Striker',
+    category: 'Arcade',
+    icon: '🥏',
+    format: 'turn-based',
+    modeType: 'versus',
+    description: 'Aim & strike coins into corner pockets. Clear your color & pocket the Queen.',
+    engine: carromEngine,
+    bot: carromBot,
+  },
+  {
+    id: 'pool-8ball',
+    name: '8-Ball Pool Mini',
+    category: 'Arcade',
+    icon: '🎱',
+    format: 'turn-based',
+    modeType: 'versus',
+    description: 'Blue Solids vs Red Stripes. Clear your group and sink the 8-ball cleanly.',
+    engine: pool8BallEngine,
+    bot: pool8BallBot,
+  },
+  {
+    id: 'air-hockey',
+    name: 'Air Hockey',
+    category: 'Arcade',
+    icon: '🏒',
+    format: 'arcade',
+    modeType: 'versus',
+    description: 'Fast real-time neon rink duel. First to 5 goals takes the match.',
+    engine: airHockeyEngine,
+    bot: airHockeyBot,
+  },
+  {
+    id: 'blackjack',
+    name: 'Blackjack 21',
+    category: 'Cards',
+    icon: '🂡',
+    format: 'solo',
+    modeType: 'solo',
+    description: '5-hand casino showdown vs Dealer. Hit, Stand, or Double Down to beat $100.',
+    engine: blackjackEngine,
+    bot: null,
+  },
+  {
+    id: 'solitaire',
+    name: 'Klondike Solitaire',
+    category: 'Cards',
+    icon: '♠️',
+    format: 'solo',
+    modeType: 'solo',
+    description: 'Classic 7-column Klondike patience. Build all 4 suit foundations Ace to King.',
+    engine: solitaireEngine,
+    bot: null,
+  },
+  {
+    id: 'snake',
+    name: 'Classic Snake',
+    category: 'Arcade',
+    icon: '🐍',
+    format: 'solo',
+    modeType: 'solo',
+    description: 'Eat apples, grow longer, and dodge walls and your own tail.',
+    engine: snakeEngine,
+    bot: null,
+  },
+  {
+    id: 'block-stack',
+    name: 'Block Stacker',
+    category: 'Arcade',
+    icon: '🟦',
+    format: 'solo',
+    modeType: 'solo',
+    description: 'Classic 10x20 falling block puzzle with ghost preview, hard drop & line clears.',
+    engine: blockStackEngine,
+    bot: null,
+  },
+  {
+    id: 'dino-run',
+    name: 'Dino Jump Run',
+    category: 'Arcade',
+    icon: '🦖',
+    format: 'solo',
+    modeType: 'solo',
+    description: 'Jump cacti, duck flying dinos, and survive accelerating desert speeds.',
+    engine: dinoRunEngine,
+    bot: null,
+  },
+  {
+    id: 'fruit-slice',
+    name: 'Fruit Slice Dojo',
+    category: 'Arcade',
+    icon: '🍉',
+    format: 'solo',
+    modeType: 'solo',
+    description: 'Swipe across flying fruits for juicy high scores while dodging bombs.',
+    engine: fruitSliceEngine,
     bot: null,
   },
 ];

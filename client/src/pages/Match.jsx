@@ -63,6 +63,17 @@ import WhackAMoleView from '../games/WhackAMoleView.jsx';
 import FlappyNeonView from '../games/FlappyNeonView.jsx';
 import BrickBreakerView from '../games/BrickBreakerView.jsx';
 import SpaceInvadersView from '../games/SpaceInvadersView.jsx';
+import ChessView from '../games/ChessView.jsx';
+import CrazyEightsView from '../games/CrazyEightsView.jsx';
+import CarromView from '../games/CarromView.jsx';
+import Pool8BallView from '../games/Pool8BallView.jsx';
+import AirHockeyView from '../games/AirHockeyView.jsx';
+import BlackjackView from '../games/BlackjackView.jsx';
+import SolitaireView from '../games/SolitaireView.jsx';
+import SnakeView from '../games/SnakeView.jsx';
+import BlockStackView from '../games/BlockStackView.jsx';
+import DinoRunView from '../games/DinoRunView.jsx';
+import FruitSliceView from '../games/FruitSliceView.jsx';
 
 export default function Match() {
   const location = useLocation();
@@ -122,6 +133,8 @@ export default function Match() {
 
   const [winnerOverlay, setWinnerOverlay] = useState(null); // 'crushed', 'loser', null
   const [rematchOffer, setRematchOffer] = useState(null); // name of requester if rematch requested
+  const [matchGeneration, setMatchGeneration] = useState(0);
+  const [seriesEndDetails, setSeriesEndDetails] = useState(null);
 
   // Stopwatch / timer ref
   const stopwatchRef = useRef(createStopwatch());
@@ -131,7 +144,10 @@ export default function Match() {
   const startRound = useCallback((gameId) => {
     const game = getGame(gameId);
     setEngineInstance(game.engine);
-    const roundSeed = (config.seed || Date.now()) + series.round * 100;
+    const roundSeed = (config.seed ? config.seed + matchGeneration * 1000 : Date.now()) + series.round * 100;
+
+    stopwatchRef.current.reset();
+    stopwatchRef.current.start();
 
     let initial = null;
     if (gameId === 'speed-sudoku') {
@@ -139,19 +155,20 @@ export default function Match() {
       initial = game.engine.create(roundSeed, { size: 4, timeLimitMs: 60000 });
       countdownRef.current.start();
     } else {
-      stopwatchRef.current.reset();
+      countdownRef.current = null;
       initial = game.engine.create(roundSeed);
-      stopwatchRef.current.start();
     }
 
     setEngineState(initial);
     setRoundPhase('playing');
-  }, [config.seed, series.round]);
+  }, [config.seed, matchGeneration, series.round]);
 
   // Restart whole match / series (Rematch)
   const resetAndRestartMatch = useCallback(() => {
     setWinnerOverlay(null);
     setRematchOffer(null);
+    setSeriesEndDetails(null);
+    setMatchGeneration((g) => g + 1);
     const freshSeries = createSeries(config);
     setSeries(freshSeries);
     const firstGame = nextGame(freshSeries) || config.games?.[0] || 'tic-tac-toe';
@@ -170,14 +187,19 @@ export default function Match() {
   }, [config]);
 
   // Handle engine action from UI, Bot, or Remote Socket
-  const handleEngineAction = useCallback((action, isRemote = false) => {
+  const handleEngineAction = useCallback((action, isRemote = false, isBotMove = false) => {
     if (!engineInstance || !engineState) return;
 
-    // Turn-based Online validation: Only allow action if it's your turn or came from remote
+    // Turn-based validation: block local moves out of turn (online or during RoboRival's delay)
     const game = getGame(currentGameId);
     if (isOnline && game.format === 'turn-based' && !isRemote) {
       if (engineState.currentPlayer !== myPlayerIndex) {
         console.warn('Blocked move: Not your turn!');
+        return;
+      }
+    }
+    if (!isOnline && !isRemote && !isBotMove && !isSolo && isBotOpponent && game.format === 'turn-based') {
+      if (engineState.currentPlayer === 1) {
         return;
       }
     }
@@ -224,32 +246,33 @@ export default function Match() {
       currentStatus &&
       (currentStatus.phase === 'won' ||
         currentStatus.phase === 'lost' ||
+        currentStatus.phase === 'dnf' ||
         currentStatus.phase === 'draw' ||
         currentStatus.phase === 'finished')
     ) {
       handleRoundFinish(currentStatus, nextState);
     }
-  }, [engineInstance, engineState, currentGameId, isOnline, myPlayerIndex, config.roomCode, playSound]);
+  }, [engineInstance, engineState, currentGameId, isOnline, isSolo, isBotOpponent, myPlayerIndex, config.roomCode, playSound]);
 
   const handleRoundFinish = (status, finalState = engineState) => {
     if (countdownRef.current) countdownRef.current.pause();
-    else stopwatchRef.current.pause();
+    stopwatchRef.current.pause();
 
     let roundWinner = null;
     if (status.phase === 'won') {
       roundWinner =
         status.winner !== null && status.winner !== undefined && status.winner !== 'self'
           ? status.winner
-          : finalState.currentPlayer;
-    } else if (status.phase === 'lost') {
-      roundWinner = 1 - finalState.currentPlayer;
+          : (finalState.currentPlayer ?? 0);
+    } else if (status.phase === 'lost' || status.phase === 'dnf') {
+      roundWinner = isSolo ? null : 1 - (finalState.currentPlayer ?? 0);
     } else if (status.phase === 'draw') {
       roundWinner = 'draw';
     } else if (status.phase === 'finished') {
       roundWinner = status.winner;
     }
 
-    const elapsed = stopwatchRef.current.elapsed();
+    const elapsed = stopwatchRef.current.elapsed ? stopwatchRef.current.elapsed() : 0;
 
     const roundResult = {
       game: currentGameId,
@@ -261,28 +284,34 @@ export default function Match() {
     setSeries(nextSeries);
 
     if (nextSeries.complete) {
-      handleSeriesComplete(nextSeries);
+      handleSeriesComplete(nextSeries, finalState, status);
     } else {
       setRoundPhase('round-end');
     }
   };
 
-  const handleSeriesComplete = async (completedSeries) => {
+  const handleSeriesComplete = async (completedSeries, finalState = engineState, finalStatus = null) => {
     setRoundPhase('series-end');
+    setSeriesEndDetails({
+      phase: finalStatus?.phase || finalState?.phase,
+      finalState,
+    });
     const winnerIdx = seriesWinner(completedSeries);
     const userWon = winnerIdx === myPlayerIndex;
     const isTitleMatch = !isBotOpponent && !isSolo && Boolean(config.titleMode);
     const opponentPlayer = config.players ? config.players[1 - myPlayerIndex] : null;
+    const elapsedMs = stopwatchRef.current?.elapsed ? stopwatchRef.current.elapsed() : 0;
 
-    // In Solo mode: play sound & record personal best only if won
+    // In Solo mode: play sound & record personal best using final round state
     if (isSolo) {
-      const soloWon = engineState?.phase === 'won';
+      const soloPhase = finalStatus?.phase || finalState?.phase;
+      const soloWon = soloPhase === 'won' || soloPhase === 'finished';
       playSound(soloWon ? 'win_nikal' : 'loss_khatam');
       recordGameResult({
         gameId: currentGameId,
         gameName: getGame(currentGameId)?.name,
-        score: engineState?.score || 0,
-        timeMs: stopwatchRef.current.elapsed ? stopwatchRef.current.elapsed() : 0,
+        score: finalState?.score || 0,
+        timeMs: elapsedMs,
         won: soloWon,
       });
       saveMatchRecord({
@@ -292,8 +321,8 @@ export default function Match() {
         opponentType: 'solo',
         isTitleMatch: false,
         won: soloWon,
-        score: engineState?.score ? `${engineState.score} pts` : soloWon ? 'Completed' : 'Failed',
-        durationSec: Math.round((stopwatchRef.current.elapsed ? stopwatchRef.current.elapsed() : 0) / 1000),
+        score: finalState?.score ? `${finalState.score} pts` : soloWon ? 'Completed' : soloPhase === 'dnf' ? 'Time Up' : 'Failed',
+        durationSec: Math.round(elapsedMs / 1000),
       });
       return;
     }
@@ -302,8 +331,8 @@ export default function Match() {
     recordGameResult({
       gameId: currentGameId,
       gameName: getGame(currentGameId)?.name,
-      score: engineState?.score || 0,
-      timeMs: stopwatchRef.current,
+      score: finalState?.score || 0,
+      timeMs: elapsedMs,
       won: userWon,
     });
 
@@ -316,7 +345,7 @@ export default function Match() {
       isTitleMatch,
       won: userWon,
       score: `${completedSeries.wins[0]} - ${completedSeries.wins[1]}`,
-      durationSec: Math.round(stopwatchRef.current / 1000),
+      durationSec: Math.round(elapsedMs / 1000),
     });
 
     // In 1v1: Sound & Overlays
@@ -397,12 +426,27 @@ export default function Match() {
         if (!game.bot?.getMove) return;
         const botMove = game.bot.getMove(engineState, botDifficulty);
         if (botMove) {
-          handleEngineAction(botMove);
+          handleEngineAction(botMove, false, true);
         }
       }, 500);
       return () => clearTimeout(timer);
     }
   }, [engineState, roundPhase, currentGameId, isOnline, isSolo, config.players, engineInstance, handleEngineAction]);
+
+  // Trigger timeout when countdown-based games (Speed Sudoku) expire
+  useEffect(() => {
+    if (roundPhase !== 'playing' || currentGameId !== 'speed-sudoku') return;
+    if (!countdownRef.current || engineState?.phase !== 'playing') return;
+
+    const timer = setInterval(() => {
+      if (countdownRef.current?.expired?.()) {
+        clearInterval(timer);
+        handleEngineAction({ type: 'timeout' });
+      }
+    }, 200);
+
+    return () => clearInterval(timer);
+  }, [roundPhase, currentGameId, engineState?.phase, handleEngineAction]);
 
   // Online Socket listeners for opponent moves and rematch
   useEffect(() => {
@@ -450,9 +494,16 @@ export default function Match() {
     resetAndRestartMatch();
   };
 
-  // Turn check for online match
+  // Turn check for online and bot turn-based matches
+  const activeGameMeta = getGame(currentGameId);
   const isMyTurn = !isOnline || engineState?.currentPlayer === myPlayerIndex;
-  const isBoardDisabled = roundPhase !== 'playing' || !isMyTurn;
+  const isBotTurn =
+    !isOnline &&
+    !isSolo &&
+    isBotOpponent &&
+    activeGameMeta.format === 'turn-based' &&
+    engineState?.currentPlayer === 1;
+  const isBoardDisabled = roundPhase !== 'playing' || !isMyTurn || isBotTurn;
 
   // Views mapping
   const renderGameView = () => {
@@ -547,6 +598,35 @@ export default function Match() {
         return <BrickBreakerView state={engineState} onAction={handleEngineAction} disabled={roundPhase !== 'playing'} />;
       case 'space-invaders':
         return <SpaceInvadersView state={engineState} onAction={handleEngineAction} disabled={roundPhase !== 'playing'} />;
+      case 'chess':
+        return <ChessView state={engineState} onAction={handleEngineAction} disabled={isBoardDisabled} />;
+      case 'crazy-eights':
+        return (
+          <CrazyEightsView
+            state={engineState}
+            onAction={handleEngineAction}
+            disabled={isBoardDisabled}
+            viewerPlayer={isBotOpponent ? 0 : isOnline ? myPlayerIndex : null}
+          />
+        );
+      case 'carrom':
+        return <CarromView state={engineState} onAction={handleEngineAction} disabled={isBoardDisabled} />;
+      case 'pool-8ball':
+        return <Pool8BallView state={engineState} onAction={handleEngineAction} disabled={isBoardDisabled} />;
+      case 'air-hockey':
+        return <AirHockeyView state={engineState} onAction={handleEngineAction} disabled={roundPhase !== 'playing'} />;
+      case 'blackjack':
+        return <BlackjackView state={engineState} onAction={handleEngineAction} disabled={roundPhase !== 'playing'} />;
+      case 'solitaire':
+        return <SolitaireView state={engineState} onAction={handleEngineAction} disabled={roundPhase !== 'playing'} />;
+      case 'snake':
+        return <SnakeView state={engineState} onAction={handleEngineAction} disabled={roundPhase !== 'playing'} />;
+      case 'block-stack':
+        return <BlockStackView state={engineState} onAction={handleEngineAction} disabled={roundPhase !== 'playing'} />;
+      case 'dino-run':
+        return <DinoRunView state={engineState} onAction={handleEngineAction} disabled={roundPhase !== 'playing'} />;
+      case 'fruit-slice':
+        return <FruitSliceView state={engineState} onAction={handleEngineAction} disabled={roundPhase !== 'playing'} />;
       default:
         return <div>Select a game to begin</div>;
     }
@@ -660,7 +740,12 @@ export default function Match() {
           position: 'relative',
         }}
       >
-        {renderGameView()}
+        <div
+          key={`${currentGameId}-${matchGeneration}-${series.round}`}
+          style={{ width: '100%', display: 'flex', justifyContent: 'center' }}
+        >
+          {renderGameView()}
+        </div>
 
         {/* Round End Modal (Only between rounds in multi-round series) */}
         {roundPhase === 'round-end' && (
@@ -732,30 +817,64 @@ export default function Match() {
             }}
           >
             <div>
-              <div
-                className="badge badge-orange"
-                style={{ marginBottom: '0.8rem', fontSize: '0.9rem', padding: '0.4rem 1.2rem' }}
-              >
-                {!isBotOpponent && !isSolo && config.titleMode
-                  ? '🏆 7-DAY TITLE MATCH COMPLETED'
-                  : isBotOpponent
-                  ? '🤖 BOT PRACTICE COMPLETED'
-                  : isSolo
-                  ? '🧩 SOLO PUZZLE COMPLETED'
-                  : '🤝 FRIENDLY MATCH COMPLETED'}
-              </div>
-              <h2 style={{ fontSize: '2.5rem', marginBottom: '0.4rem', color: '#0f172a', fontWeight: 900 }}>
-                {isSolo
-                  ? 'Puzzle Completed!'
-                  : winnerPlayer
-                  ? `${winnerPlayer.username} Victorious!`
-                  : 'Battle Ended in a Draw!'}
-              </h2>
-              {!isSolo && (
-                <div style={{ fontSize: '1.3rem', color: '#ea580c', fontWeight: 800 }}>
-                  Final Score: {series.wins[0]} - {series.wins[1]}
-                </div>
-              )}
+              {(() => {
+                const soloPhase = seriesEndDetails?.phase || engineState?.phase;
+                const soloWon = soloPhase === 'won' || soloPhase === 'finished';
+                const soloTimedOut = soloPhase === 'dnf';
+                const revealWord =
+                  isSolo &&
+                  !soloWon &&
+                  (currentGameId === 'wordle' || currentGameId === 'hangman') &&
+                  (seriesEndDetails?.finalState?.target ||
+                    seriesEndDetails?.finalState?.word ||
+                    engineState?.target ||
+                    engineState?.word);
+
+                return (
+                  <>
+                    <div
+                      className="badge badge-orange"
+                      style={{ marginBottom: '0.8rem', fontSize: '0.9rem', padding: '0.4rem 1.2rem' }}
+                    >
+                      {!isBotOpponent && !isSolo && config.titleMode
+                        ? '🏆 7-DAY TITLE MATCH COMPLETED'
+                        : isBotOpponent
+                        ? '🤖 BOT PRACTICE COMPLETED'
+                        : isSolo
+                        ? soloTimedOut
+                          ? '⏰ TIME EXPIRED'
+                          : soloWon
+                          ? '🧩 SOLO PUZZLE COMPLETED'
+                          : '💥 PUZZLE FAILED'
+                        : '🤝 FRIENDLY MATCH COMPLETED'}
+                    </div>
+                    <h2 style={{ fontSize: '2.5rem', marginBottom: '0.4rem', color: '#0f172a', fontWeight: 900 }}>
+                      {isSolo
+                        ? soloWon
+                          ? 'Puzzle Completed!'
+                          : soloTimedOut
+                          ? "Time's Up!"
+                          : 'Better Luck Next Time!'
+                        : winnerPlayer
+                        ? `${winnerPlayer.username} Victorious!`
+                        : 'Battle Ended in a Draw!'}
+                    </h2>
+                    {revealWord && (
+                      <div style={{ fontSize: '1.05rem', color: '#475569', fontWeight: 700, marginTop: '0.3rem' }}>
+                        The word was:{' '}
+                        <span style={{ color: '#ea580c', fontWeight: 900, letterSpacing: '2px' }}>
+                          {revealWord}
+                        </span>
+                      </div>
+                    )}
+                    {!isSolo && (
+                      <div style={{ fontSize: '1.3rem', color: '#ea580c', fontWeight: 800 }}>
+                        Final Score: {series.wins[0]} - {series.wins[1]}
+                      </div>
+                    )}
+                  </>
+                );
+              })()}
             </div>
 
             {/* Exactly TWO Main Post-Match Buttons */}
@@ -768,7 +887,7 @@ export default function Match() {
                 ⚔️ Rematch
               </button>
               <button
-                onClick={() => navigate('/lobby')}
+                onClick={() => navigate(isSolo ? '/' : '/lobby')}
                 className="btn"
                 style={{
                   padding: '0.85rem 2.2rem',
@@ -777,7 +896,7 @@ export default function Match() {
                   background: '#ffffff',
                 }}
               >
-                🏠 Return to Lobby
+                {isSolo ? '🎮 Back to Games' : '🏠 Return to Lobby'}
               </button>
             </div>
 

@@ -14,8 +14,8 @@ import * as ColorFlood from '../colorFlood.js';
 import * as Game24 from '../game24.js';
 
 describe('44-Game Expansion Suite & Loophole Guards', () => {
-  it('registers all 44 games in GAME_REGISTRY', () => {
-    expect(GAME_REGISTRY.length).toBe(44);
+  it('registers all expansion games in GAME_REGISTRY', () => {
+    expect(GAME_REGISTRY.length).toBeGreaterThanOrEqual(44);
   });
 
   it('HexBridge detects Left->Right Union-Find bridge win for Blue', () => {
@@ -83,6 +83,20 @@ describe('44-Game Expansion Suite & Loophole Guards', () => {
     s = Quoridor.apply(s, { type: 'wall', kind: 'v', row: 0, col: 5 });
     expect(s.vWalls.length).toBe(beforeWalls);
     expect(s.lastError).toContain('Illegal wall');
+  });
+
+  it('Quoridor supports face-to-face pawn jumping and blocks crossing walls', () => {
+    let s = Quoridor.create(1);
+    s.pawns = [[4, 3], [3, 3]]; // Blue at (4,3), Red directly above at (3,3)
+    const moves = Quoridor.getLegalPawnMoves(s, 0);
+    // Blue should be able to jump over Red to (2,3)!
+    expect(moves.some(([r, c]) => r === 2 && c === 3)).toBe(true);
+
+    // Crossing '+' wall check
+    s = Quoridor.apply(s, { type: 'wall', kind: 'h', row: 1, col: 1 });
+    s = Quoridor.apply(s, { type: 'wall', kind: 'v', row: 1, col: 1 });
+    expect(s.vWalls.length).toBe(0);
+    expect(s.lastError).toContain('cross');
   });
 
   it('Wordle two-pass evaluation handles duplicate letters accurately', () => {

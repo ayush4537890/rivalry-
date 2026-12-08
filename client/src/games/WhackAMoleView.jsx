@@ -1,11 +1,17 @@
 // client/src/games/WhackAMoleView.jsx
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 
 export default function WhackAMoleView({ state, onAction, disabled = false }) {
   const [moleIdx, setMoleIdx] = useState(0);
   const [golden, setGolden] = useState(false);
   const [whackedThisTick, setWhackedThisTick] = useState(false);
   const [timeLeft, setTimeLeft] = useState(25);
+
+  const scoreRef = useRef(state.score);
+  scoreRef.current = state.score;
+  const onActionRef = useRef(onAction);
+  onActionRef.current = onAction;
+  const timeLeftRef = useRef(25);
 
   useEffect(() => {
     if (disabled || state.phase !== 'playing') return;
@@ -16,22 +22,23 @@ export default function WhackAMoleView({ state, onAction, disabled = false }) {
     }, 750);
 
     const secTimer = setInterval(() => {
-      setTimeLeft((t) => {
-        if (t <= 1) {
-          clearInterval(moveTimer);
-          clearInterval(secTimer);
-          onAction({ type: 'finish', score: state.score });
-          return 0;
-        }
-        return t - 1;
-      });
+      if (timeLeftRef.current <= 1) {
+        clearInterval(moveTimer);
+        clearInterval(secTimer);
+        timeLeftRef.current = 0;
+        setTimeLeft(0);
+        onActionRef.current({ type: 'finish', score: scoreRef.current });
+      } else {
+        timeLeftRef.current -= 1;
+        setTimeLeft(timeLeftRef.current);
+      }
     }, 1000);
 
     return () => {
       clearInterval(moveTimer);
       clearInterval(secTimer);
     };
-  }, [disabled, state.phase, onAction, state.score]);
+  }, [disabled, state.phase]);
 
   const handleHoleClick = (idx) => {
     if (disabled || state.phase !== 'playing' || idx !== moleIdx || whackedThisTick) return;
