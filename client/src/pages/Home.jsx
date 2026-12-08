@@ -1,143 +1,281 @@
-// client/src/pages/Home.jsx — Landing Page with Bright Warm Theme
-import React from 'react';
-import { useNavigate } from 'react-router-dom';
-import { getVersusGames, getSoloGames } from '../engines/registry.js';
+// client/src/pages/Home.jsx — Poki/CrazyGames-Style Discovery Hub (Left Sidebar + Horizontal Shelves)
+import React, { useMemo, useRef, useState } from 'react';
+import { useLocation, useNavigate } from 'react-router-dom';
+import { GAME_REGISTRY, getGame } from '../engines/registry.js';
+import { getMatchHistory } from '../core/matchHistoryStorage.js';
 import GameCard from '../components/GameCard.jsx';
+
+const DSA_IDS = new Set([
+  'tic-tac-toe', 'connect-four', 'memory', 'minesweeper', 'nim-arena',
+  '2048', 'sudoku', 'speed-sudoku', 'tower-of-hanoi', 'maze-runner',
+  'hex-bridge', 'word-ladder', 'othello', 'bst-rush',
+]);
+
+function GameShelf({ title, badge, games, onViewAll }) {
+  const shelfRef = useRef(null);
+  const scrollBy = (dx) => {
+    if (shelfRef.current) shelfRef.current.scrollBy({ left: dx, behavior: 'smooth' });
+  };
+
+  return (
+    <section style={{ display: 'flex', flexDirection: 'column', gap: '0.65rem' }}>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem' }}>
+          <h3 style={{ fontSize: '1.15rem', color: '#0f172a', fontWeight: 800 }}>{title}</h3>
+          {badge && (
+            <span className="badge badge-orange" style={{ fontSize: '0.68rem', padding: '0.15rem 0.55rem' }}>
+              {badge}
+            </span>
+          )}
+        </div>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
+          <button onClick={() => scrollBy(-360)} className="btn" style={{ padding: '0.25rem 0.6rem', fontSize: '0.8rem' }} title="Scroll Left">
+            ◀
+          </button>
+          <button onClick={() => scrollBy(360)} className="btn" style={{ padding: '0.25rem 0.6rem', fontSize: '0.8rem' }} title="Scroll Right">
+            ▶
+          </button>
+          {onViewAll && (
+            <button
+              onClick={onViewAll}
+              style={{
+                background: 'none',
+                border: 'none',
+                color: '#ea580c',
+                fontWeight: 800,
+                fontSize: '0.84rem',
+                cursor: 'pointer',
+                marginLeft: '0.35rem',
+              }}
+            >
+              View All ({games.length}) ➔
+            </button>
+          )}
+        </div>
+      </div>
+
+      <div ref={shelfRef} className="game-shelf">
+        {games.map((g) => (
+          <GameCard key={g.id} game={g} />
+        ))}
+      </div>
+    </section>
+  );
+}
 
 export default function Home() {
   const navigate = useNavigate();
-  const versusGames = getVersusGames();
-  const soloGames = getSoloGames();
+  const location = useLocation();
+  const [activeCategory, setActiveCategory] = useState('discover');
+  const navSearchQuery = location.state?.searchQuery || '';
+
+  // Jump Back In (last 6 played)
+  const recentGames = useMemo(() => {
+    const hist = getMatchHistory();
+    const seen = new Set();
+    const list = [];
+    for (const h of hist) {
+      if (h.gameId && !seen.has(h.gameId)) {
+        seen.add(h.gameId);
+        list.push(getGame(h.gameId));
+      }
+      if (list.length >= 6) break;
+    }
+    return list;
+  }, []);
+
+  const versusGames = useMemo(() => GAME_REGISTRY.filter((g) => g.modeType === 'versus'), []);
+  const soloGames = useMemo(() => GAME_REGISTRY.filter((g) => g.modeType === 'solo'), []);
+  const dsaGames = useMemo(() => GAME_REGISTRY.filter((g) => DSA_IDS.has(g.id)), []);
+  const strategyGames = useMemo(() => GAME_REGISTRY.filter((g) => g.category === 'Strategy'), []);
+  const puzzleGames = useMemo(() => GAME_REGISTRY.filter((g) => g.category === 'Puzzle'), []);
+  const arcadeGames = useMemo(() => GAME_REGISTRY.filter((g) => g.category === 'Arcade'), []);
+
+  const sidebarItems = [
+    { id: 'discover', label: '🏠 Discover', count: null },
+    { id: 'versus', label: '⚔️ 1v1 Arena', count: versusGames.length },
+    { id: 'solo', label: '🧩 Solo Games', count: soloGames.length },
+    { id: 'dsa', label: '🧠 DSA Showcase', count: dsaGames.length },
+    { id: 'divider' },
+    { id: 'strategy', label: '♟️ Strategy', count: strategyGames.length },
+    { id: 'puzzle', label: '🔍 Puzzle', count: puzzleGames.length },
+    { id: 'arcade', label: '🕹️ Arcade', count: arcadeGames.length },
+    { id: 'all', label: '🌐 All Games', count: GAME_REGISTRY.length },
+  ];
+
+  const filteredGrid = useMemo(() => {
+    const q = navSearchQuery.trim().toLowerCase();
+    if (q) {
+      return GAME_REGISTRY.filter(
+        (g) =>
+          g.name.toLowerCase().includes(q) ||
+          g.category.toLowerCase().includes(q) ||
+          g.description.toLowerCase().includes(q)
+      );
+    }
+    switch (activeCategory) {
+      case 'versus': return versusGames;
+      case 'solo': return soloGames;
+      case 'dsa': return dsaGames;
+      case 'strategy': return strategyGames;
+      case 'puzzle': return puzzleGames;
+      case 'arcade': return arcadeGames;
+      case 'all': return GAME_REGISTRY;
+      default: return null;
+    }
+  }, [activeCategory, navSearchQuery, versusGames, soloGames, dsaGames, strategyGames, puzzleGames, arcadeGames]);
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: '3rem', paddingBottom: '3rem' }}>
-      {/* Bright Warm Hero Banner */}
-      <section
-        style={{
-          textAlign: 'center',
-          padding: '3.5rem 1.5rem 2.5rem',
-          display: 'flex',
-          flexDirection: 'column',
-          alignItems: 'center',
-          background: 'linear-gradient(180deg, rgba(255, 247, 237, 0.8) 0%, rgba(254, 242, 242, 0.5) 60%, rgba(248, 250, 252, 0) 100%)',
-          borderRadius: '24px',
-          border: '2px solid #fed7aa',
-          boxShadow: '0 10px 30px rgba(234, 88, 12, 0.06)',
-        }}
-      >
-        <div
-          className="badge badge-orange"
-          style={{ marginBottom: '1.2rem', fontSize: '0.9rem', padding: '0.45rem 1.4rem', fontWeight: 800 }}
-        >
-          🔥 44 PURE GAMES • WARM ORANGE-RED RIVALRY • ZERO DATABASE
-        </div>
+    <div className="hub-layout">
+      {/* Left Category Sidebar */}
+      <aside className="hub-sidebar">
+        {sidebarItems.map((item, idx) => {
+          if (item.id === 'divider') {
+            return <div key={`div-${idx}`} className="hub-sidebar-divider" style={{ height: '1px', background: '#e2e8f0', margin: '0.35rem 0.2rem' }} />;
+          }
+          const isActive = !navSearchQuery && activeCategory === item.id;
+          return (
+            <button
+              key={item.id}
+              onClick={() => {
+                setActiveCategory(item.id);
+                if (navSearchQuery) navigate('/', { state: { searchQuery: '' } });
+              }}
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                gap: '0.5rem',
+                padding: '0.55rem 0.8rem',
+                borderRadius: '11px',
+                border: 'none',
+                background: isActive ? '#fff7ed' : 'transparent',
+                color: isActive ? '#c2410c' : '#334155',
+                fontWeight: isActive ? 800 : 600,
+                fontSize: '0.88rem',
+                cursor: 'pointer',
+                whiteSpace: 'nowrap',
+                textAlign: 'left',
+                boxShadow: isActive ? 'inset 3px 0 0 #ea580c' : 'none',
+              }}
+            >
+              <span>{item.label}</span>
+              {item.count !== null && (
+                <span style={{ fontSize: '0.72rem', padding: '0.1rem 0.45rem', borderRadius: '999px', background: isActive ? '#fed7aa' : '#f1f5f9', color: isActive ? '#9a3412' : '#64748b', fontWeight: 800 }}>
+                  {item.count}
+                </span>
+              )}
+            </button>
+          );
+        })}
+      </aside>
 
-        <h1
-          style={{
-            fontSize: '3.8rem',
-            background: 'linear-gradient(135deg, #ff5500 0%, #ea580c 35%, #dc2626 70%, #2563eb 100%)',
-            WebkitBackgroundClip: 'text',
-            WebkitTextFillColor: 'transparent',
-            lineHeight: 1.15,
-            marginBottom: '1.2rem',
-            letterSpacing: '0.02em',
-          }}
-        >
-          BATTLE, SOLVE & CRUSH YOUR RIVALS
-        </h1>
+      {/* Main Discovery / Category Content */}
+      <div style={{ display: 'flex', flexDirection: 'column', gap: '1.8rem', minWidth: 0 }}>
+        {filteredGrid ? (
+          /* Focused Search or Category Grid */
+          <section>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1rem', flexWrap: 'wrap', gap: '0.5rem' }}>
+              <h2 style={{ fontSize: '1.5rem', color: '#0f172a' }}>
+                {navSearchQuery
+                  ? `Search results for "${navSearchQuery}"`
+                  : sidebarItems.find((s) => s.id === activeCategory)?.label}
+              </h2>
+              <span style={{ fontSize: '0.85rem', color: 'var(--text-muted)', fontWeight: 700 }}>
+                {filteredGrid.length} games
+              </span>
+            </div>
 
-        <p
-          style={{
-            maxWidth: '740px',
-            color: 'var(--text-secondary)',
-            fontSize: '1.18rem',
-            lineHeight: 1.6,
-            marginBottom: '2.2rem',
-          }}
-        >
-          An arena engineered for computer science demonstration. Play 1v1 turn-based rivalries and pure solo puzzles powered by custom Stacks, Queues, HashMaps, and Binary Heaps — with real-time academic DSA metrics.
-        </p>
+            {filteredGrid.length === 0 ? (
+              <div className="card" style={{ textAlign: 'center', padding: '2.5rem', color: 'var(--text-muted)' }}>
+                No games matched your search. Try "Sudoku", "Wordle", "Pong", or "Nim".
+              </div>
+            ) : (
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(205px, 1fr))', gap: '0.9rem' }}>
+                {filteredGrid.map((g) => (
+                  <GameCard key={g.id} game={g} />
+                ))}
+              </div>
+            )}
+          </section>
+        ) : (
+          /* Clean Poki/Netflix-style Discovery Shelves */
+          <>
+            {/* Compact Hero Banner */}
+            <section
+              style={{
+                padding: '1.6rem 1.8rem',
+                display: 'flex',
+                justifyContent: 'space-between',
+                alignItems: 'center',
+                flexWrap: 'wrap',
+                gap: '1rem',
+                background: 'linear-gradient(135deg, #fff7ed 0%, #fef2f2 60%, #eff6ff 100%)',
+                borderRadius: '20px',
+                border: '2px solid #fed7aa',
+              }}
+            >
+              <div style={{ maxWidth: '540px' }}>
+                <div className="badge badge-orange" style={{ marginBottom: '0.5rem', fontSize: '0.72rem' }}>
+                  🔥 {GAME_REGISTRY.length} ZERO-DATABASE GAMES • LIVE DSA INSPECTOR
+                </div>
+                <h1
+                  style={{
+                    fontSize: '2.05rem',
+                    background: 'linear-gradient(135deg, #ff5500 0%, #dc2626 55%, #2563eb 100%)',
+                    WebkitBackgroundClip: 'text',
+                    WebkitTextFillColor: 'transparent',
+                    lineHeight: 1.15,
+                    marginBottom: '0.4rem',
+                  }}
+                >
+                  BATTLE, SOLVE &amp; CRUSH YOUR RIVALS
+                </h1>
+                <p style={{ color: 'var(--text-secondary)', fontSize: '0.9rem' }}>
+                  Pick a shelf below or choose any category from the left menu.
+                </p>
+              </div>
 
-        <div style={{ display: 'flex', gap: '1.2rem', flexWrap: 'wrap', justifyContent: 'center' }}>
-          <button
-            onClick={() => navigate('/lobby')}
-            className="btn btn-primary"
-            style={{ padding: '0.9rem 2.6rem', fontSize: '1.1rem', fontWeight: 800 }}
-          >
-            ⚔️ Enter 1v1 Battle Arena
-          </button>
-          <button
-            onClick={() => navigate('/play/2048', {
-              state: {
-                format: 1,
-                titleMode: false,
-                games: ['2048'],
-                players: [{ id: 'p1', username: 'Player 1' }],
-                isSolo: true,
-              },
-            })}
-            className="btn btn-gold"
-            style={{ padding: '0.9rem 2.6rem', fontSize: '1.1rem' }}
-          >
-            🧩 Play 2048 Solo
-          </button>
-        </div>
-      </section>
+              <button
+                onClick={() => navigate('/lobby')}
+                className="btn btn-primary"
+                style={{ padding: '0.75rem 1.6rem', fontSize: '0.95rem', fontWeight: 800 }}
+              >
+                ⚔️ Open 1v1 Battle Lobby
+              </button>
+            </section>
 
-      {/* 1v1 Rivalry Arenas Section */}
-      <section>
-        <div style={{ marginBottom: '1.4rem' }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '0.7rem' }}>
-            <span className="badge badge-orange">1v1 VERSUS</span>
-            <h2 style={{ fontSize: '2rem', color: '#0f172a' }}>1v1 Rivalry Arenas</h2>
-          </div>
-          <p style={{ color: 'var(--text-secondary)', fontSize: '0.95rem', marginTop: '0.3rem' }}>
-            Turn-based strategy and head-to-head races. Play against Bots (Easy/Medium/Hard) or Local Pass & Play friends.
-          </p>
-        </div>
+            {/* Jump Back In Shelf */}
+            {recentGames.length > 0 && (
+              <GameShelf title="⏱️ Jump Back In" badge="RECENT" games={recentGames} />
+            )}
 
-        <div className="grid-games">
-          {versusGames.map((game) => (
-            <GameCard key={game.id} game={game} />
-          ))}
-        </div>
-      </section>
+            {/* Shelf 1: Top 1v1 Rivalry Games */}
+            <GameShelf
+              title="⚔️ Top 1v1 Rivalry Games"
+              badge="BOT & LOCAL 2P"
+              games={versusGames.slice(0, 10)}
+              onViewAll={() => setActiveCategory('versus')}
+            />
 
-      {/* Solo Arcade & Speed Puzzles Section */}
-      <section>
-        <div style={{ marginBottom: '1.4rem' }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '0.7rem' }}>
-            <span className="badge badge-gold">SOLO ARCADE</span>
-            <h2 style={{ fontSize: '2rem', color: '#0f172a' }}>Solo Speed & Logic Puzzles</h2>
-          </div>
-          <p style={{ color: 'var(--text-secondary)', fontSize: '0.95rem', marginTop: '0.3rem' }}>
-            Pure solo gameplay with high scores, stopwatch timers, and DSA algorithm benchmarks.
-          </p>
-        </div>
+            {/* Shelf 2: DSA Algorithm Showcase */}
+            <GameShelf
+              title="🧠 DSA Algorithm Showcase"
+              badge="VIVA READY"
+              games={dsaGames}
+              onViewAll={() => setActiveCategory('dsa')}
+            />
 
-        <div className="grid-games">
-          {soloGames.map((game) => (
-            <GameCard key={game.id} game={game} />
-          ))}
-        </div>
-      </section>
-
-      {/* Academic DSA Map Info Card */}
-      <section
-        className="card"
-        style={{
-          borderLeft: '6px solid #ea580c',
-          background: '#ffffff',
-          boxShadow: '0 8px 25px rgba(234, 88, 12, 0.06)',
-        }}
-      >
-        <h3 style={{ color: '#ea580c', marginBottom: '0.6rem', fontSize: '1.35rem' }}>
-          🎓 Academic Viva & Professor Evaluation Ready
-        </h3>
-        <p style={{ color: 'var(--text-secondary)', fontSize: '0.98rem', lineHeight: 1.6 }}>
-          Every engine is written in pure JavaScript with zero UI dependencies. Open the live <strong>DSA Inspector</strong> during any match to inspect <strong>LIFO Undo/Redo Stacks</strong> (Tic-Tac-Toe, 2048), <strong>FIFO Queues</strong> (Minesweeper BFS flood-fill), <strong>O(1) HashMaps</strong> (Sudoku conflict validator, room presence), and <strong>Priority Queue Binary Heaps</strong> (Personal Best score rankings).
-        </p>
-      </section>
+            {/* Shelf 3: Solo Puzzles & Reflex Arcade */}
+            <GameShelf
+              title="🧩 Solo Puzzles & Fast Arcade"
+              badge="PERSONAL BESTS"
+              games={soloGames.slice(0, 12)}
+              onViewAll={() => setActiveCategory('solo')}
+            />
+          </>
+        )}
+      </div>
     </div>
   );
 }
