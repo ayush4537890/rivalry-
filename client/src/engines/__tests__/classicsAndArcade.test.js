@@ -16,6 +16,7 @@ import * as Snake from '../snake.js';
 import * as BlockStack from '../blockStack.js';
 import * as DinoRun from '../dinoRun.js';
 import * as FruitSlice from '../fruitSlice.js';
+import { getOutcomeDetails, formatDuration } from '../../core/outcomeSummary.js';
 
 describe('Classic Chess, Cards & Non-DSA Arcade Expansion', () => {
   it('registers all 55 games cleanly in GAME_REGISTRY', () => {
@@ -199,5 +200,32 @@ describe('Classic Chess, Cards & Non-DSA Arcade Expansion', () => {
 
     const fruit = FruitSlice.apply(FruitSlice.create(1), { type: 'finish', score: 210 });
     expect(fruit.score).toBe(210);
+  });
+
+  it('Outcome summary helper explains how Chess, 8-Ball, Blackjack, and Wordle ended', () => {
+    const chessRes = getOutcomeDetails({
+      gameId: 'chess',
+      finalState: { endReason: 'checkmate', moveCount: 8, phase: 'won' },
+      finalStatus: { phase: 'won', endReason: 'checkmate' },
+      isSolo: false,
+      players: [{ username: 'Alice' }, { username: 'Bob' }],
+      winnerIdx: 0,
+      durationMs: 14500,
+      isNewBest: true,
+    });
+    expect(chessRes.reason).toContain('Checkmate');
+    expect(chessRes.isNewBest).toBe(true);
+    expect(chessRes.stats.some((s) => s.label === 'Time' && s.value === formatDuration(14500))).toBe(true);
+
+    const blackjackLoss = getOutcomeDetails({
+      gameId: 'blackjack',
+      finalState: { chips: 60, score: 60, resultMessage: 'Dealer Wins 20 vs 18.', phase: 'lost' },
+      finalStatus: { phase: 'lost' },
+      isSolo: true,
+      winnerIdx: null,
+      durationMs: 22000,
+    });
+    expect(blackjackLoss.reason).toContain('$60');
+    expect(blackjackLoss.reason).toContain('$100+');
   });
 });

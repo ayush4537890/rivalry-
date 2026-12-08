@@ -10,6 +10,7 @@ import { socket, sendMove, requestRematch, acceptRematch } from '../net/socket.j
 import { saveRivalryResult } from '../core/rivalryStorage.js';
 import { saveMatchRecord } from '../core/matchHistoryStorage.js';
 import { recordGameResult } from '../core/personalBestStorage.js';
+import { getOutcomeDetails } from '../core/outcomeSummary.js';
 
 import SeriesScore from '../components/SeriesScore.jsx';
 import Countdown321 from '../components/Countdown321.jsx';
@@ -135,13 +136,26 @@ export default function Match() {
   const [rematchOffer, setRematchOffer] = useState(null); // name of requester if rematch requested
   const [matchGeneration, setMatchGeneration] = useState(0);
   const [seriesEndDetails, setSeriesEndDetails] = useState(null);
+  const [modalRevealed, setModalRevealed] = useState(false);
 
   // Stopwatch / timer ref
   const stopwatchRef = useRef(createStopwatch());
   const countdownRef = useRef(null);
+  const revealTimerRef = useRef(null);
+
+  useEffect(() => {
+    return () => {
+      if (revealTimerRef.current) clearTimeout(revealTimerRef.current);
+    };
+  }, []);
 
   // Load and start new round
   const startRound = useCallback((gameId) => {
+    if (revealTimerRef.current) {
+      clearTimeout(revealTimerRef.current);
+      revealTimerRef.current = null;
+    }
+    setModalRevealed(false);
     const game = getGame(gameId);
     setEngineInstance(game.engine);
     const roundSeed = (config.seed ? config.seed + matchGeneration * 1000 : Date.now()) + series.round * 100;
@@ -165,9 +179,14 @@ export default function Match() {
 
   // Restart whole match / series (Rematch)
   const resetAndRestartMatch = useCallback(() => {
+    if (revealTimerRef.current) {
+      clearTimeout(revealTimerRef.current);
+      revealTimerRef.current = null;
+    }
     setWinnerOverlay(null);
     setRematchOffer(null);
     setSeriesEndDetails(null);
+    setModalRevealed(false);
     setMatchGeneration((g) => g + 1);
     const freshSeries = createSeries(config);
     setSeries(freshSeries);
@@ -283,19 +302,39 @@ export default function Match() {
     const nextSeries = recordRound(series, roundResult);
     setSeries(nextSeries);
 
+    const roundOutcome = getOutcomeDetails({
+      gameId: currentGameId,
+      finalState,
+      finalStatus: status,
+      isSolo,
+      players: config.players,
+      isBotOpponent,
+      winnerIdx: roundWinner,
+      durationMs: elapsed,
+      isNewBest: false,
+    });
+
+    // Brief 850ms reveal pause so the winning move / final shot plays cleanly before modal rises
+    setModalRevealed(false);
+    if (revealTimerRef.current) clearTimeout(revealTimerRef.current);
+    revealTimerRef.current = setTimeout(() => {
+      setModalRevealed(true);
+    }, 850);
+
     if (nextSeries.complete) {
-      handleSeriesComplete(nextSeries, finalState, status);
+      handleSeriesComplete(nextSeries, finalState, status, roundOutcome);
     } else {
+      setSeriesEndDetails({
+        phase: status?.phase || finalState?.phase,
+        finalState,
+        outcome: roundOutcome,
+      });
       setRoundPhase('round-end');
     }
   };
 
-  const handleSeriesComplete = async (completedSeries, finalState = engineState, finalStatus = null) => {
+  const handleSeriesComplete = async (completedSeries, finalState = engineState, finalStatus = null, preOutcome = null) => {
     setRoundPhase('series-end');
-    setSeriesEndDetails({
-      phase: finalStatus?.phase || finalState?.phase,
-      finalState,
-    });
     const winnerIdx = seriesWinner(completedSeries);
     const userWon = winnerIdx === myPlayerIndex;
     const isTitleMatch = !isBotOpponent && !isSolo && Boolean(config.titleMode);
@@ -307,12 +346,20 @@ export default function Match() {
       const soloPhase = finalStatus?.phase || finalState?.phase;
       const soloWon = soloPhase === 'won' || soloPhase === 'finished';
       playSound(soloWon ? 'win_nikal' : 'loss_khatam');
-      recordGameResult({
+      const bestRes = recordGameResult({
         gameId: currentGameId,
         gameName: getGame(currentGameId)?.name,
         score: finalState?.score || 0,
         timeMs: elapsedMs,
         won: soloWon,
+      });
+      setSeriesEndDetails({
+        phase: soloPhase,
+        finalState,
+        outcome: {
+          ...(preOutcome || getOutcomeDetails({ gameId: currentGameId, finalState, finalStatus, isSolo: true, winnerIdx: soloWon ? 0 : null, durationMs: elapsedMs })),
+          isNewBest: Boolean(bestRes?.isNewBest),
+        },
       });
       saveMatchRecord({
         gameName: getGame(currentGameId)?.name || 'Solo Puzzle',
@@ -328,12 +375,20 @@ export default function Match() {
     }
 
     // Record game outcome for personal best streak / time
-    recordGameResult({
+    const bestRes = recordGameResult({
       gameId: currentGameId,
       gameName: getGame(currentGameId)?.name,
       score: finalState?.score || 0,
       timeMs: elapsedMs,
       won: userWon,
+    });
+    setSeriesEndDetails({
+      phase: finalStatus?.phase || finalState?.phase,
+      finalState,
+      outcome: {
+        ...(preOutcome || getOutcomeDetails({ gameId: currentGameId, finalState, finalStatus, isSolo: false, players: config.players, isBotOpponent, winnerIdx, durationMs: elapsedMs })),
+        isNewBest: Boolean(bestRes?.isNewBest),
+      },
     });
 
     // Record every 1v1 match (bot, friend, title) to user's local Match History
@@ -742,85 +797,253 @@ export default function Match() {
       >
         <div
           key={`${currentGameId}-${matchGeneration}-${series.round}`}
-          style={{ width: '100%', display: 'flex', justifyContent: 'center' }}
+          style={{ width: '100%', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '0.85rem' }}
         >
+          {/* Persistent Non-Blocking Outcome Banner when inspecting the final board */}
+          {(roundPhase === 'round-end' || roundPhase === 'series-end') && (
+            <div
+              style={{
+                width: '100%',
+                background: 'linear-gradient(90deg, #fff7ed 0%, #eff6ff 100%)',
+                border: '2px solid #fdba74',
+                borderRadius: '14px',
+                padding: '0.7rem 1rem',
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'space-between',
+                gap: '0.75rem',
+                flexWrap: 'wrap',
+                boxShadow: '0 4px 12px rgba(234, 88, 12, 0.1)',
+              }}
+            >
+              <div style={{ display: 'flex', flexDirection: 'column', gap: '0.15rem', minWidth: '200px', flex: 1 }}>
+                <div style={{ fontSize: '0.88rem', fontWeight: 900, color: '#0f172a', display: 'flex', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap' }}>
+                  <span>
+                    {isSolo
+                      ? (seriesEndDetails?.phase === 'won' || seriesEndDetails?.phase === 'finished')
+                        ? '🏆 Won'
+                        : seriesEndDetails?.phase === 'dnf'
+                        ? "⏰ Time's Up"
+                        : '💥 Game Over'
+                      : winnerPlayer
+                      ? `🏆 ${winnerPlayer.username} Won`
+                      : '🤝 Draw'}
+                  </span>
+                  {seriesEndDetails?.outcome?.isNewBest && (
+                    <span className="badge badge-gold" style={{ fontSize: '0.68rem', padding: '0.12rem 0.5rem' }}>
+                      NEW BEST!
+                    </span>
+                  )}
+                </div>
+                <div style={{ fontSize: '0.82rem', fontWeight: 700, color: '#475569' }}>
+                  {seriesEndDetails?.outcome?.reason || 'Match finished — inspect final board below.'}
+                </div>
+              </div>
+
+              <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
+                <button
+                  onClick={() => setModalRevealed(true)}
+                  className="btn"
+                  style={{ padding: '0.4rem 0.85rem', fontSize: '0.8rem', fontWeight: 800, background: '#ffffff' }}
+                >
+                  📊 Summary
+                </button>
+                {roundPhase === 'round-end' ? (
+                  <button
+                    onClick={() => {
+                      const next = nextGame(series);
+                      if (next) {
+                        if (revealTimerRef.current) clearTimeout(revealTimerRef.current);
+                        setModalRevealed(false);
+                        setCurrentGameId(next);
+                        setRoundPhase('countdown');
+                      }
+                    }}
+                    className="btn btn-primary"
+                    style={{ padding: '0.4rem 0.95rem', fontSize: '0.8rem', fontWeight: 800 }}
+                  >
+                    Next Round ➔
+                  </button>
+                ) : (
+                  <button
+                    onClick={handleRematchClick}
+                    className="btn btn-primary"
+                    style={{ padding: '0.4rem 0.95rem', fontSize: '0.8rem', fontWeight: 800 }}
+                  >
+                    ⚔️ Rematch
+                  </button>
+                )}
+                <button
+                  onClick={() => navigate(isSolo ? '/' : '/lobby')}
+                  className="btn"
+                  style={{ padding: '0.4rem 0.85rem', fontSize: '0.8rem', fontWeight: 700, background: '#ffffff' }}
+                >
+                  {isSolo ? '🎮 Games' : '🏠 Lobby'}
+                </button>
+              </div>
+            </div>
+          )}
+
           {renderGameView()}
         </div>
 
-        {/* Round End Modal (Only between rounds in multi-round series) */}
-        {roundPhase === 'round-end' && (
+        {/* Round End Modal (Dismissible so user can inspect board) */}
+        {roundPhase === 'round-end' && modalRevealed && (
           <div
+            onClick={() => setModalRevealed(false)}
             style={{
               position: 'absolute',
               inset: 0,
-              background: 'rgba(255, 255, 255, 0.96)',
-              backdropFilter: 'blur(10px)',
+              background: 'rgba(255, 255, 255, 0.88)',
+              backdropFilter: 'blur(8px)',
               display: 'flex',
-              flexDirection: 'column',
               alignItems: 'center',
               justifyContent: 'center',
               borderRadius: 'var(--radius)',
-              gap: '1.2rem',
               zIndex: 100,
-              border: '3px solid #fed7aa',
-              boxShadow: '0 12px 35px rgba(234, 88, 12, 0.15)',
+              padding: '1.2rem',
             }}
           >
-            <h3 style={{ fontSize: '1.9rem', color: '#0f172a', fontWeight: 900 }}>Round {series.round} Complete!</h3>
-            <div style={{ fontSize: '1.3rem', color: '#ea580c', fontWeight: 800 }}>
-              Series Score: {series.wins[0]} - {series.wins[1]}
-            </div>
-            <div style={{ display: 'flex', gap: '1rem' }}>
+            <div
+              onClick={(e) => e.stopPropagation()}
+              style={{
+                position: 'relative',
+                width: '100%',
+                maxWidth: '480px',
+                background: '#ffffff',
+                borderRadius: '20px',
+                padding: '1.8rem',
+                border: '3px solid #fed7aa',
+                boxShadow: '0 16px 40px rgba(234, 88, 12, 0.2)',
+                display: 'flex',
+                flexDirection: 'column',
+                alignItems: 'center',
+                gap: '1rem',
+                textAlign: 'center',
+              }}
+            >
               <button
-                onClick={() => {
-                  const next = nextGame(series);
-                  if (next) {
-                    setCurrentGameId(next);
-                    setRoundPhase('countdown');
-                  }
+                onClick={() => setModalRevealed(false)}
+                title="Inspect Final Board"
+                style={{
+                  position: 'absolute',
+                  top: '12px',
+                  right: '14px',
+                  background: '#f8fafc',
+                  border: '1px solid #cbd5e1',
+                  borderRadius: '50%',
+                  width: '32px',
+                  height: '32px',
+                  cursor: 'pointer',
+                  fontWeight: 900,
+                  color: '#475569',
                 }}
-                className="btn btn-primary"
-                style={{ padding: '0.75rem 2.2rem', fontWeight: 800, fontSize: '1rem' }}
               >
-                Next Round ➔
+                ✕
               </button>
-              <button
-                onClick={() => navigate('/lobby')}
-                className="btn"
-                style={{ padding: '0.75rem 1.6rem' }}
-              >
-                🏠 Return to Lobby
-              </button>
+
+              <h3 style={{ fontSize: '1.75rem', color: '#0f172a', fontWeight: 900, margin: 0 }}>
+                Round {series.round} Complete!
+              </h3>
+
+              {seriesEndDetails?.outcome?.reason && (
+                <div style={{ background: '#fff7ed', border: '1.5px solid #fdba74', color: '#9a3412', borderRadius: '12px', padding: '0.6rem 1rem', fontWeight: 700, fontSize: '0.92rem', width: '100%' }}>
+                  {seriesEndDetails.outcome.reason}
+                </div>
+              )}
+
+              <div style={{ fontSize: '1.25rem', color: '#ea580c', fontWeight: 800 }}>
+                Series Score: {series.wins[0]} - {series.wins[1]}
+              </div>
+
+              <div style={{ display: 'flex', gap: '0.75rem', flexWrap: 'wrap', justifyContent: 'center' }}>
+                <button
+                  onClick={() => setModalRevealed(false)}
+                  className="btn"
+                  style={{ padding: '0.68rem 1.2rem', fontWeight: 700, background: '#f8fafc' }}
+                >
+                  👁️ View Board
+                </button>
+                <button
+                  onClick={() => {
+                    const next = nextGame(series);
+                    if (next) {
+                      if (revealTimerRef.current) clearTimeout(revealTimerRef.current);
+                      setModalRevealed(false);
+                      setCurrentGameId(next);
+                      setRoundPhase('countdown');
+                    }
+                  }}
+                  className="btn btn-primary"
+                  style={{ padding: '0.68rem 1.8rem', fontWeight: 800 }}
+                >
+                  Next Round ➔
+                </button>
+              </div>
             </div>
           </div>
         )}
 
-        {/* Match Finished / Series End Dialog: Exactly TWO Options: Rematch or Go to Lobby */}
-        {roundPhase === 'series-end' && (
+        {/* Match Finished / Series End Dialog (Dismissible + Shows Exact Win/Loss Reason & Stats) */}
+        {roundPhase === 'series-end' && modalRevealed && (
           <div
+            onClick={() => setModalRevealed(false)}
             style={{
               position: 'absolute',
               inset: 0,
-              background: 'rgba(255, 255, 255, 0.97)',
-              backdropFilter: 'blur(12px)',
+              background: 'rgba(255, 255, 255, 0.88)',
+              backdropFilter: 'blur(9px)',
               display: 'flex',
-              flexDirection: 'column',
               alignItems: 'center',
               justifyContent: 'center',
               borderRadius: 'var(--radius)',
-              gap: '1.5rem',
               zIndex: 100,
-              padding: '2rem',
-              textAlign: 'center',
-              border: '3px solid #fed7aa',
-              boxShadow: '0 14px 40px rgba(234, 88, 12, 0.18)',
+              padding: '1.2rem',
             }}
           >
-            <div>
+            <div
+              onClick={(e) => e.stopPropagation()}
+              style={{
+                position: 'relative',
+                width: '100%',
+                maxWidth: '520px',
+                background: '#ffffff',
+                borderRadius: '22px',
+                padding: '2rem 1.8rem',
+                border: '3px solid #fed7aa',
+                boxShadow: '0 18px 44px rgba(234, 88, 12, 0.22)',
+                display: 'flex',
+                flexDirection: 'column',
+                alignItems: 'center',
+                gap: '1.15rem',
+                textAlign: 'center',
+              }}
+            >
+              <button
+                onClick={() => setModalRevealed(false)}
+                title="View Final Board"
+                style={{
+                  position: 'absolute',
+                  top: '12px',
+                  right: '14px',
+                  background: '#f8fafc',
+                  border: '1px solid #cbd5e1',
+                  borderRadius: '50%',
+                  width: '32px',
+                  height: '32px',
+                  cursor: 'pointer',
+                  fontWeight: 900,
+                  color: '#475569',
+                }}
+              >
+                ✕
+              </button>
+
               {(() => {
                 const soloPhase = seriesEndDetails?.phase || engineState?.phase;
                 const soloWon = soloPhase === 'won' || soloPhase === 'finished';
                 const soloTimedOut = soloPhase === 'dnf';
+                const outcome = seriesEndDetails?.outcome;
                 const revealWord =
                   isSolo &&
                   !soloWon &&
@@ -832,23 +1055,28 @@ export default function Match() {
 
                 return (
                   <>
-                    <div
-                      className="badge badge-orange"
-                      style={{ marginBottom: '0.8rem', fontSize: '0.9rem', padding: '0.4rem 1.2rem' }}
-                    >
-                      {!isBotOpponent && !isSolo && config.titleMode
-                        ? '🏆 7-DAY TITLE MATCH COMPLETED'
-                        : isBotOpponent
-                        ? '🤖 BOT PRACTICE COMPLETED'
-                        : isSolo
-                        ? soloTimedOut
-                          ? '⏰ TIME EXPIRED'
-                          : soloWon
-                          ? '🧩 SOLO PUZZLE COMPLETED'
-                          : '💥 PUZZLE FAILED'
-                        : '🤝 FRIENDLY MATCH COMPLETED'}
+                    <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap', justifyContent: 'center' }}>
+                      <span className="badge badge-orange" style={{ fontSize: '0.84rem', padding: '0.35rem 1rem' }}>
+                        {!isBotOpponent && !isSolo && config.titleMode
+                          ? '🏆 7-DAY TITLE MATCH COMPLETED'
+                          : isBotOpponent
+                          ? '🤖 BOT PRACTICE COMPLETED'
+                          : isSolo
+                          ? soloTimedOut
+                            ? '⏰ TIME EXPIRED'
+                            : soloWon
+                            ? '🧩 SOLO PUZZLE COMPLETED'
+                            : '💥 PUZZLE FAILED'
+                          : '🤝 FRIENDLY MATCH COMPLETED'}
+                      </span>
+                      {outcome?.isNewBest && (
+                        <span className="badge badge-gold" style={{ fontSize: '0.84rem', padding: '0.35rem 0.9rem', fontWeight: 900 }}>
+                          🏆 NEW PERSONAL BEST!
+                        </span>
+                      )}
                     </div>
-                    <h2 style={{ fontSize: '2.5rem', marginBottom: '0.4rem', color: '#0f172a', fontWeight: 900 }}>
+
+                    <h2 style={{ fontSize: '2.2rem', margin: 0, color: '#0f172a', fontWeight: 900 }}>
                       {isSolo
                         ? soloWon
                           ? 'Puzzle Completed!'
@@ -859,57 +1087,111 @@ export default function Match() {
                         ? `${winnerPlayer.username} Victorious!`
                         : 'Battle Ended in a Draw!'}
                     </h2>
+
+                    {/* How You Won / Lost Explanation Box */}
+                    {outcome?.reason && (
+                      <div
+                        style={{
+                          width: '100%',
+                          background: isSolo && !soloWon ? '#fef2f2' : '#fff7ed',
+                          border: `2px solid ${isSolo && !soloWon ? '#fca5a5' : '#fed7aa'}`,
+                          borderRadius: '14px',
+                          padding: '0.75rem 1rem',
+                          color: isSolo && !soloWon ? '#991b1b' : '#9a3412',
+                          fontWeight: 700,
+                          fontSize: '0.96rem',
+                          lineHeight: 1.45,
+                        }}
+                      >
+                        <div style={{ fontSize: '0.72rem', fontWeight: 900, textTransform: 'uppercase', letterSpacing: '0.06em', opacity: 0.8, marginBottom: '0.2rem' }}>
+                          How It Ended
+                        </div>
+                        {outcome.reason}
+                      </div>
+                    )}
+
                     {revealWord && (
-                      <div style={{ fontSize: '1.05rem', color: '#475569', fontWeight: 700, marginTop: '0.3rem' }}>
+                      <div style={{ fontSize: '1.05rem', color: '#475569', fontWeight: 700 }}>
                         The word was:{' '}
                         <span style={{ color: '#ea580c', fontWeight: 900, letterSpacing: '2px' }}>
                           {revealWord}
                         </span>
                       </div>
                     )}
+
                     {!isSolo && (
-                      <div style={{ fontSize: '1.3rem', color: '#ea580c', fontWeight: 800 }}>
+                      <div style={{ fontSize: '1.25rem', color: '#ea580c', fontWeight: 800 }}>
                         Final Score: {series.wins[0]} - {series.wins[1]}
+                      </div>
+                    )}
+
+                    {/* Compact Key Match Stats Chips */}
+                    {outcome?.stats?.length > 0 && (
+                      <div style={{ display: 'flex', gap: '0.55rem', flexWrap: 'wrap', justifyContent: 'center' }}>
+                        {outcome.stats.map((st) => (
+                          <div
+                            key={st.label}
+                            style={{
+                              background: '#f8fafc',
+                              border: '1.5px solid #e2e8f0',
+                              borderRadius: '10px',
+                              padding: '0.35rem 0.75rem',
+                              fontSize: '0.82rem',
+                              fontWeight: 800,
+                              color: '#334155',
+                            }}
+                          >
+                            <span style={{ color: '#64748b', fontWeight: 700 }}>{st.label}: </span>
+                            {st.value}
+                          </div>
+                        ))}
                       </div>
                     )}
                   </>
                 );
               })()}
-            </div>
 
-            {/* Exactly TWO Main Post-Match Buttons */}
-            <div style={{ display: 'flex', gap: '1.2rem', flexWrap: 'wrap', justifyContent: 'center' }}>
-              <button
-                onClick={handleRematchClick}
-                className="btn btn-primary"
-                style={{ padding: '0.85rem 2.5rem', fontSize: '1.05rem', fontWeight: 800 }}
-              >
-                ⚔️ Rematch
-              </button>
-              <button
-                onClick={() => navigate(isSolo ? '/' : '/lobby')}
-                className="btn"
-                style={{
-                  padding: '0.85rem 2.2rem',
-                  fontSize: '1.05rem',
-                  fontWeight: 700,
-                  background: '#ffffff',
-                }}
-              >
-                {isSolo ? '🎮 Back to Games' : '🏠 Return to Lobby'}
-              </button>
-            </div>
+              {/* Action Buttons: View Final Board, Rematch, Exit */}
+              <div style={{ display: 'flex', gap: '0.8rem', flexWrap: 'wrap', justifyContent: 'center', marginTop: '0.2rem' }}>
+                <button
+                  onClick={() => setModalRevealed(false)}
+                  className="btn"
+                  style={{ padding: '0.78rem 1.35rem', fontSize: '0.95rem', fontWeight: 800, background: '#f8fafc' }}
+                >
+                  👁️ View Final Board
+                </button>
+                <button
+                  onClick={handleRematchClick}
+                  className="btn btn-primary"
+                  style={{ padding: '0.78rem 2rem', fontSize: '1rem', fontWeight: 800 }}
+                >
+                  ⚔️ Rematch
+                </button>
+                <button
+                  onClick={() => navigate(isSolo ? '/' : '/lobby')}
+                  className="btn"
+                  style={{
+                    padding: '0.78rem 1.45rem',
+                    fontSize: '0.95rem',
+                    fontWeight: 700,
+                    background: '#ffffff',
+                  }}
+                >
+                  {isSolo ? '🎮 Back to Games' : '🏠 Return to Lobby'}
+                </button>
+              </div>
 
-            {/* Optional Title Badge link if human-vs-human title mode was enabled */}
-            {!isBotOpponent && !isSolo && config.titleMode && (
-              <button
-                onClick={() => navigate('/profile')}
-                className="btn btn-gold"
-                style={{ marginTop: '0.5rem', padding: '0.5rem 1.4rem', fontSize: '0.85rem' }}
-              >
-                🏆 View Reclaimed Titles in Profile ➔
-              </button>
-            )}
+              {/* Optional Title Badge link if human-vs-human title mode was enabled */}
+              {!isBotOpponent && !isSolo && config.titleMode && (
+                <button
+                  onClick={() => navigate('/profile')}
+                  className="btn btn-gold"
+                  style={{ marginTop: '0.3rem', padding: '0.5rem 1.4rem', fontSize: '0.85rem' }}
+                >
+                  🏆 View Reclaimed Titles in Profile ➔
+                </button>
+              )}
+            </div>
           </div>
         )}
       </div>

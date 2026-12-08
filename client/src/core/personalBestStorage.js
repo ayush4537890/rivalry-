@@ -46,6 +46,17 @@ const GAME_METRIC_CONFIG = {
   'flappy-neon': { name: 'Flappy Neon', type: 'score', unit: 'pts', icon: '🐤' },
   'brick-breaker': { name: 'Brick Breaker', type: 'score', unit: 'pts', icon: '🧱' },
   'space-invaders': { name: 'Space Invaders Mini', type: 'score', unit: 'pts', icon: '👾' },
+  'chess': { name: 'Classic Chess', type: 'streak', unit: 'wins', icon: '♞' },
+  'crazy-eights': { name: 'Switch Cards (Crazy 8s)', type: 'streak', unit: 'wins', icon: '🃏' },
+  'carrom': { name: 'Carrom Striker', type: 'streak', unit: 'wins', icon: '🥏' },
+  'pool-8ball': { name: '8-Ball Pool Mini', type: 'streak', unit: 'wins', icon: '🎱' },
+  'air-hockey': { name: 'Air Hockey', type: 'streak', unit: 'wins', icon: '🏒' },
+  'blackjack': { name: 'Blackjack 21', type: 'score', unit: 'pts', icon: '🂡' },
+  'solitaire': { name: 'Klondike Solitaire', type: 'time', unit: 'time', icon: '♠️' },
+  'snake': { name: 'Classic Snake', type: 'score', unit: 'pts', icon: '🐍' },
+  'block-stack': { name: 'Block Stacker', type: 'score', unit: 'pts', icon: '🟦' },
+  'dino-run': { name: 'Dino Jump Run', type: 'score', unit: 'pts', icon: '🦖' },
+  'fruit-slice': { name: 'Fruit Slice Dojo', type: 'score', unit: 'pts', icon: '🍉' },
 };
 
 function formatTime(ms) {
